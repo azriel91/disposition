@@ -1,6 +1,6 @@
 # Changelog
 
-## unreleased
+## 0.4.0 (2026-09-04)
 
 * Replace `dioxus-clipboard` with custom clipboard support. ([#42][#42])
 * Make `DarkModeCssSelector::MediaQuery` the default. ([#43][#43])

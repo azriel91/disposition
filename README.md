@@ -50,7 +50,7 @@ Add the following to `Cargo.toml`:
 
 ```toml
 [dependencies]
-disposition = "0.3.0"
+disposition = "0.4.0"
 ```
 
 In code:
