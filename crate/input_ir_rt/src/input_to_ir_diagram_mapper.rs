@@ -121,15 +121,15 @@ impl InputToIrDiagramMapper {
             css,
         } = input_diagram;
 
-        // 1. Build NodeNames from the things hierarchy (with thing_names labels), tags,
-        //    processes, and process steps
+        // 1. Build NodeNames from the things hierarchy (with thing_names
+        //    labels), tags, processes, and process steps
         let nodes = Self::build_node_names(things, thing_names, tags, processes);
 
         // 2. Build NodeCopyText from thing_copy_text
         let node_copy_text = Self::build_node_copy_text(thing_copy_text);
 
-        // 3. Build NodeHierarchy from tags, processes (with steps), and the things
-        //    hierarchy
+        // 3. Build NodeHierarchy from tags, processes (with steps), and the
+        //    things hierarchy
         let node_hierarchy = Self::build_node_hierarchy(tags, processes, things);
 
         // 3a. Build ProcessStepEdges from process_step_dependencies (needed
@@ -251,8 +251,9 @@ impl InputToIrDiagramMapper {
         //      computation below, never to rendering.
         let layout_edges = Self::build_layout_edges(thing_layout_edges);
 
-        // 16. Compute NodeRanksNested from dependency and layout edges, using nesting
-        //     infos to attribute cross-container edges to the correct level
+        // 16. Compute NodeRanksNested from dependency and layout edges, using
+        //     nesting infos to attribute cross-container edges to the correct
+        //     level
         let node_ranks_nested = NodeRanksCalculator::calculate(
             &edge_groups,
             &ir_entity_types,
@@ -282,9 +283,9 @@ impl InputToIrDiagramMapper {
             render_options.rank_dir,
         );
 
-        // 18. Derive NodeFaceEdges from edge_face_assignments and edge_groups, ordering
-        //     each face's edges by the other endpoint's nesting path so edge label
-        //     slots minimise crossings.
+        // 18. Derive NodeFaceEdges from edge_face_assignments and edge_groups,
+        //     ordering each face's edges by the other endpoint's nesting path
+        //     so edge label slots minimise crossings.
         let node_face_edges = NodeFaceEdges::from_assignments(
             &edge_face_assignments,
             &edge_groups,
@@ -769,7 +770,8 @@ impl InputToIrDiagramMapper {
     fn edge_kind_to_edges<'id>(edge_kind: EdgeKind, things: &[ThingId<'id>]) -> Vec<Edge<'id>> {
         match edge_kind {
             EdgeKind::Cyclic => {
-                // Create edges from each thing to the next, and from last back to first
+                // Create edges from each thing to the next, and from last back
+                // to first
                 things
                     .iter()
                     .enumerate()
@@ -793,11 +795,12 @@ impl InputToIrDiagramMapper {
                     .collect()
             }
             EdgeKind::Symmetric => {
-                // Create edges from each thing to the next, then back from last to first
-                // For [A, B, C]: A -> B -> C -> B -> A
+                // Create edges from each thing to the next, then back from last
+                // to first For [A, B, C]: A -> B -> C -> B -> A
                 // For [A] (1 thing): A -> A (request), A -> A (response)
                 if things.len() == 1 {
-                    // Special case: 1 thing creates 2 self-loop edges (request and response)
+                    // Special case: 1 thing creates 2 self-loop edges (request
+                    // and response)
                     let node_id = NodeId::from(things[0].as_ref().clone());
                     vec![
                         Edge::new(node_id.clone(), node_id.clone()),

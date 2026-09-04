@@ -89,12 +89,13 @@ impl SpacerCoordinatesResolver {
         // Same-rank (cycle edge) crossing spacers are resolved via the same
         // direction-aware thread-through calculation used for the owning
         // edge's own description contact
-        // (`calculate_description_thread_same_rank`), not the direction-oblivious
-        // generic `calculate`. A same-rank container's children stack
-        // perpendicular to the edge's own travel direction, so a crossing
-        // edge's approach direction relative to the container (which of its
-        // two ends it reaches first) is not always the "forward" convention
-        // baked into `calculate`; resolving with that convention regardless
+        // (`calculate_description_thread_same_rank`), not the
+        // direction-oblivious generic `calculate`. A same-rank
+        // container's children stack perpendicular to the edge's own
+        // travel direction, so a crossing edge's approach direction
+        // relative to the container (which of its two ends it reaches
+        // first) is not always the "forward" convention baked into
+        // `calculate`; resolving with that convention regardless
         // can select the far end as the nominal "entry", forcing the
         // connector to cut through the container's interior to reach it
         // before the near end is threaded. See

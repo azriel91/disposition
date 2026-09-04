@@ -136,7 +136,8 @@ pub fn ThingLayoutPage(input_diagram: Signal<InputDiagram<'static>>) -> Element 
                     .iter()
                     .enumerate()
                     .filter(|(i, _entry)| {
-                        // A thing is a container if the next entry has a greater depth.
+                        // A thing is a container if the next entry has a
+                        // greater depth.
                         let next_depth = flat_entries.get(i + 1).map(|e| e.depth);
                         next_depth.is_some_and(|d| d > flat_entries[*i].depth)
                     })

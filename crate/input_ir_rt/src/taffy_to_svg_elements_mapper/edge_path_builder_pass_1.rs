@@ -267,22 +267,26 @@ impl EdgePathBuilderPass1 {
             // Primarily horizontal relationship.
             if dx > 0.0 {
                 // `from` is to the left of `to`:
-                // protrude from `from.Top`, arc right above both, enter `to.Top`.
+                // protrude from `from.Top`, arc right above both, enter
+                // `to.Top`.
                 (NodeFace::Top, NodeFace::Top)
             } else {
                 // `from` is to the right of `to` (or same x, dx <= 0):
-                // protrude from `from.Bottom`, arc left below both, enter `to.Bottom`.
+                // protrude from `from.Bottom`, arc left below both, enter
+                // `to.Bottom`.
                 (NodeFace::Bottom, NodeFace::Bottom)
             }
         } else {
             // Primarily vertical relationship (same column).
             if dy > 0.0 {
                 // `from` is above `to` (smaller y = higher on screen):
-                // protrude from `from.Right`, route right side going down, enter `to.Right`.
+                // protrude from `from.Right`, route right side going down,
+                // enter `to.Right`.
                 (NodeFace::Right, NodeFace::Right)
             } else {
                 // `from` is below `to`:
-                // protrude from `from.Left`, route left side going up, enter `to.Left`.
+                // protrude from `from.Left`, route left side going up, enter
+                // `to.Left`.
                 (NodeFace::Left, NodeFace::Left)
             }
         }
@@ -462,10 +466,10 @@ impl EdgePathBuilderPass1 {
         // arrow head (placed at the path's final point) sits at the contact
         // appropriate for the edge type:
         //
-        // * `Unpaired` / `PairRequest`: arrow at the `to` contact (`end`), so the path
-        //   is built `start -> end`.
-        // * `PairResponse`: arrow at the `from` contact (`start`), so the path is built
-        //   `end -> start`.
+        // * `Unpaired` / `PairRequest`: arrow at the `to` contact (`end`), so
+        //   the path is built `start -> end`.
+        // * `PairResponse`: arrow at the `from` contact (`start`), so the path
+        //   is built `end -> start`.
         let mut path = BezPath::new();
         match edge_type {
             EdgeType::Unpaired | EdgeType::PairRequest => {
@@ -938,8 +942,9 @@ impl EdgePathBuilderPass1 {
             }
         }
 
-        // Snap each dropped spacer's cross-axis coordinate to the next kept turn
-        // (or the to-node contact), so its leg merges with that turn's leg.
+        // Snap each dropped spacer's cross-axis coordinate to the next kept
+        // turn (or the to-node contact), so its leg merges with that
+        // turn's leg.
         let mut result = spacers.to_vec();
         for r in 0..n {
             if kept[r] {
@@ -1000,7 +1005,8 @@ mod tests {
         );
         let cross: Vec<f32> = result.iter().map(|spacer| spacer.entry_x).collect();
         assert_eq!(cross, vec![100.0, 100.0, 70.0, 70.0]);
-        // Both spacer boundaries are snapped so the pass-through stays straight.
+        // Both spacer boundaries are snapped so the pass-through stays
+        // straight.
         let exit: Vec<f32> = result.iter().map(|spacer| spacer.exit_x).collect();
         assert_eq!(exit, vec![100.0, 100.0, 70.0, 70.0]);
     }

@@ -145,7 +145,8 @@ impl DiagramGenerator {
         let input_diagram_merged = InputDiagramMerger::merge(InputDiagram::base(), input_diagram);
         let input_diagram_merged_merge_duration = input_diagram_merged_merge_start.elapsed();
 
-        // === Map merged input diagram to the focus-independent IR (once) === //
+        // === Map merged input diagram to the focus-independent IR (once) ===
+        // //
         let ir_structure_map_start = Instant::now();
         let IrDiagramAndIssues {
             diagram: ir_diagram_structure,
@@ -173,8 +174,8 @@ impl DiagramGenerator {
             .map(|focus| {
                 let focus_mode = TailwindFocusMode::Baked { active: &focus };
 
-                // Apply the focus-dependent tailwind classes to a fresh clone of
-                // the structural IR.
+                // Apply the focus-dependent tailwind classes to a fresh clone
+                // of the structural IR.
                 let ir_diagram_map_start = Instant::now();
                 let mut ir_diagram = ir_diagram_structure.clone();
                 InputToIrDiagramMapper::tailwind_classes_apply(

@@ -46,8 +46,9 @@ impl CursorContext {
         };
 
         let trimmed = prefix.trim_start();
-        // `list_needs_space` is set for a bare `-` with no following space, so a
-        // selected value is inserted as `- value` rather than `-value`.
+        // `list_needs_space` is set for a bare `-` with no following space, so
+        // a selected value is inserted as `- value` rather than
+        // `-value`.
         let (is_list, list_needs_space, after_dash) = match trimmed.strip_prefix("- ") {
             Some(rest) => (true, false, rest),
             None if trimmed == "-" => (true, true, ""),
@@ -78,8 +79,9 @@ impl CursorContext {
 
         if is_list {
             // `- <cursor>` -- a value within the enclosing sequence. The owning
-            // key may sit at the same indent as the `- ` items (a block sequence
-            // that is not indented under its key), or shallower.
+            // key may sit at the same indent as the `- ` items (a block
+            // sequence that is not indented under its key), or
+            // shallower.
             if let Some((path, key)) = Self::list_value_target(&lines, line_idx, current_indent) {
                 return CursorContext {
                     path,
@@ -167,8 +169,9 @@ impl CursorContext {
                         return None;
                     }
                     let line_indent = indent(line);
-                    // Deeper content belongs to a sibling item; a sibling item at
-                    // the same indent is part of the same sequence -- skip both.
+                    // Deeper content belongs to a sibling item; a sibling item
+                    // at the same indent is part of the
+                    // same sequence -- skip both.
                     if line_indent > base_indent
                         || (line_indent == base_indent && is_list_item(line))
                     {

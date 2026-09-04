@@ -156,8 +156,8 @@ async fn run() -> Result<(), CliError> {
             EdgeAnimationActive::OnProcessStepFocus,
         )?;
 
-        // The IR mapping issues are identical across every focus, so report them
-        // once.
+        // The IR mapping issues are identical across every focus, so report
+        // them once.
         if let Some(diagram_focus_generated) = diagrams_focus_generated.first() {
             issues_report(&diagram_focus_generated.diagram_generated);
         }

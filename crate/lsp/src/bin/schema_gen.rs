@@ -129,8 +129,9 @@ fn style_alias_casing_fix(schema: &mut schemars::Schema) {
                 variant_object.insert("const".to_string(), serde_json::Value::String(snake_case));
             }
             None => {
-                // The `Custom(Id)` variant deserializes from any (non-well-known)
-                // string, not the externally-tagged object the derive emits.
+                // The `Custom(Id)` variant deserializes from any
+                // (non-well-known) string, not the
+                // externally-tagged object the derive emits.
                 let description = variant_object
                     .get("description")
                     .cloned()
@@ -196,8 +197,9 @@ fn entity_type_casing_fix(schema: &mut schemars::Schema) {
                 variant_object.insert("const".to_string(), serde_json::Value::String(serialized));
             }
             None => {
-                // The `Custom(Id)` variant deserializes from any (non-well-known)
-                // string, not the externally-tagged object the derive emits.
+                // The `Custom(Id)` variant deserializes from any
+                // (non-well-known) string, not the
+                // externally-tagged object the derive emits.
                 let description = variant_object
                     .get("description")
                     .cloned()

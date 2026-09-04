@@ -334,7 +334,8 @@ fn test_svg_edge_infos_bidirectional() -> Result<(), TaffyError> {
         })
         .for_each(|svg_elements| {
             // Look for bidirectional edges (A->B and B->A in same edge group)
-            // EXAMPLE_IR has t_localhost <-> t_github_user_repo bidirectional edges
+            // EXAMPLE_IR has t_localhost <-> t_github_user_repo bidirectional
+            // edges
 
             // Find edges where we have both directions
             let localhost_to_github: Vec<_> = svg_elements
@@ -1251,7 +1252,8 @@ fn test_0044_edges_route_around_described_label_with_distinct_return_jogs() {
             .find(|n| n.node_id.as_str() == "t_offset_data")
             .expect("Expected t_offset_data in svg_node_infos");
 
-        // Absolute extent of the description text block (spans are node-relative).
+        // Absolute extent of the description text block (spans are
+        // node-relative).
         let label_right = node
             .text_spans
             .iter()
@@ -1280,8 +1282,8 @@ fn test_0044_edges_route_around_described_label_with_distinct_return_jogs() {
         let ranks_gap = edge_for("t_node_ranks", "t_rank_gap_entries");
         let labels_offsets = edge_for("t_edge_labels", "t_offsets");
 
-        // 1. Each edge has a vertical descent at/right of the label spanning the text
-        //    band -- i.e. it routes around the label, not across it.
+        // 1. Each edge has a vertical descent at/right of the label spanning
+        //    the text band -- i.e. it routes around the label, not across it.
         for edge in [layout_contacts, ranks_slots, labels_offsets] {
             let descends_right_of_label = path_points(&edge.path_d).windows(2).any(|w| {
                 let (x0, y0) = w[0];
@@ -1299,13 +1301,14 @@ fn test_0044_edges_route_around_described_label_with_distinct_return_jogs() {
             );
         }
 
-        // 2. The return jogs (the leftward step back over the label's right edge, below
-        //    the text band) must be ordered by how far left each edge sweeps -- the
-        //    edge reaching the innermost (leftmost) rank column turns highest (smallest
-        //    y) so its long sweep passes above the other edges' descents rather than
-        //    across them -- and each must clear the rendered text. `layout_contacts` ->
-        //    `t_face_contacts` (leftmost) is above `ranks_slots` -> `t_slot_indices`,
-        //    which is above `labels_offsets` -> `t_offsets` (rightmost). The jogs must
+        // 2. The return jogs (the leftward step back over the label's right
+        //    edge, below the text band) must be ordered by how far left each
+        //    edge sweeps -- the edge reaching the innermost (leftmost) rank
+        //    column turns highest (smallest y) so its long sweep passes above
+        //    the other edges' descents rather than across them -- and each must
+        //    clear the rendered text. `layout_contacts` -> `t_face_contacts`
+        //    (leftmost) is above `ranks_slots` -> `t_slot_indices`, which is
+        //    above `labels_offsets` -> `t_offsets` (rightmost). The jogs must
         //    also be pairwise separated so they do not read as one line.
         let return_jog_y = |path_d: &str| -> f32 {
             path_points(path_d)
@@ -1329,12 +1332,12 @@ fn test_0044_edges_route_around_described_label_with_distinct_return_jogs() {
              labels {y_labels:.1})",
         );
 
-        // 3. In the top rank gap (between rank 0 and the container), the edge that
-        //    descends at the innermost column (`layout_contacts`, whose descent is
-        //    swept over by the other two) must turn **lowest** so its descent column
-        //    begins below the others' lateral legs -- otherwise those legs cross it.
-        //    The top gap lies between the from-nodes' bottom face and the container's
-        //    top.
+        // 3. In the top rank gap (between rank 0 and the container), the edge
+        //    that descends at the innermost column (`layout_contacts`, whose
+        //    descent is swept over by the other two) must turn **lowest** so
+        //    its descent column begins below the others' lateral legs --
+        //    otherwise those legs cross it. The top gap lies between the
+        //    from-nodes' bottom face and the container's top.
         let container_top = node.y;
         let from_face_y = layout_contacts
             .path_d
@@ -1349,7 +1352,8 @@ fn test_0044_edges_route_around_described_label_with_distinct_return_jogs() {
                 .find_map(|w| {
                     let (x0, y0) = w[0];
                     let (x1, y1) = w[1];
-                    // First lateral (x-changing, y-flat) leg within the top gap.
+                    // First lateral (x-changing, y-flat) leg within the top
+                    // gap.
                     ((x1 - x0).abs() > 1.0
                         && (y1 - y0).abs() < 1.0
                         && y1 > from_face_y
@@ -1368,15 +1372,16 @@ fn test_0044_edges_route_around_described_label_with_distinct_return_jogs() {
              {y_top_ranks:.1}, ranks_gap {y_top_gap:.1})",
         );
 
-        // 4. `ir_pass1` and `layout_contacts` both sweep right across the top gap with
-        //    overlapping lateral spans, so their first jogs must stay ordered and not
-        //    coincide (a collinear overlap reads as one line). `layout_contacts` sweeps
-        //    over `ir_pass1`'s descent column, so it turns higher; `ir_pass1` turns
-        //    below it.
+        // 4. `ir_pass1` and `layout_contacts` both sweep right across the top
+        //    gap with overlapping lateral spans, so their first jogs must stay
+        //    ordered and not coincide (a collinear overlap reads as one line).
+        //    `layout_contacts` sweeps over `ir_pass1`'s descent column, so it
+        //    turns higher; `ir_pass1` turns below it.
         //
-        //    The full `JOG_SEPARATION_MIN_PX` is not asserted here: every node label is
-        //    now measured via the markdown content path, whose tighter glyph metrics
-        //    shrink this rank gap's jog channel (`rank_gap_px * MAX_GAP_FRACTION`)
+        //    The full `JOG_SEPARATION_MIN_PX` is not asserted here: every node
+        // label is    now measured via the markdown content path, whose
+        // tighter glyph metrics    shrink this rank gap's jog channel
+        // (`rank_gap_px * MAX_GAP_FRACTION`)
         //    below `JOG_SEPARATION_MIN_PX`, so `jogs_separate` clamps the two
         //    legs to the band floor. They remain correctly ordered (preserving
         //    the span-containment nesting) and distinct, which is the
@@ -1408,9 +1413,10 @@ fn assert_nested_node_edge_protrusions_distinct(
     edge_a: (&str, &str),
     edge_b: (&str, &str),
 ) {
-    // The main-axis coordinate of an edge path's first horizontal segment -- its
-    // lateral sweep across the shared divergent-ancestor row. Skips rounded
-    // corner curve points and returns the y of the first truly horizontal leg.
+    // The main-axis coordinate of an edge path's first horizontal segment --
+    // its lateral sweep across the shared divergent-ancestor row. Skips
+    // rounded corner curve points and returns the y of the first truly
+    // horizontal leg.
     fn first_horizontal_leg_y(path_d: &str) -> f32 {
         parse_path_endpoints(path_d)
             .windows(2)
@@ -2023,8 +2029,9 @@ fn test_process_step_graph_connectors_hide_and_translate_with_collapse() {
         );
 
         // Second process's connector: translated up by the first process's
-        // (collapsed) steps' height by default, reverting to a translate-y-[0px]
-        // (or thereabouts) when the first process is focused/expanded.
+        // (collapsed) steps' height by default, reverting to a
+        // translate-y-[0px] (or thereabouts) when the first process is
+        // focused/expanded.
         let deploy_classes = connector_classes("proc_deploy_step_a", "proc_deploy_step_b");
         assert!(
             deploy_classes.contains("translate-y-[-"),
@@ -2369,7 +2376,8 @@ fn test_edge_from_toplevel_to_nested_rank_0_node_uses_normal_face_routing() {
             .first()
             .and_then(|t| parse_suffixed(t, 'M'))
             .expect("Path should start with M command (e.g. M80,210)");
-        let expected_first_y = bob.y + bob.height_collapsed; // Bottom face of t_bob
+        let expected_first_y = bob.y + bob.height_collapsed; // Bottom face of
+                                                             // t_bob
         assert!(
             (first_y - expected_first_y).abs() <= tolerance,
             "First path point y={first_y:.2} should be near t_bob bottom face \
@@ -2722,7 +2730,8 @@ fn test_spacer_edges_into_same_node_have_separated_approach_legs() {
 
         // rank_dir is left_to_right and both enter t_c_01's left face, so the
         // approach leg sits at `t_c_01.x - to_protrusion`. Distinct
-        // to_protrusions => distinct legs. They must differ by a visible margin.
+        // to_protrusions => distinct legs. They must differ by a visible
+        // margin.
         let to_protrusion_a = edge_a.ortho_protrusion_params.to_protrusion;
         let to_protrusion_b = edge_b.ortho_protrusion_params.to_protrusion;
         assert!(
@@ -4124,9 +4133,10 @@ fn assert_high_rank_from_edge_routes_straight(input_diagram: &str, axis: FlowAxi
             FlowAxis::Vertical => {
                 // The destination container `t_b_0` renders a title band above
                 // its ranks, so the edge routes around it via one text-content
-                // spacer rather than descending straight down through the title.
-                // There is still no higher-ranked sibling, so that is the only
-                // spacer, and the path never reverses along the flow axis.
+                // spacer rather than descending straight down through the
+                // title. There is still no higher-ranked
+                // sibling, so that is the only spacer, and the
+                // path never reverses along the flow axis.
                 assert_eq!(
                     edge.ortho_protrusion_params.spacer_protrusions.len(),
                     1,
@@ -4150,9 +4160,10 @@ fn assert_high_rank_from_edge_routes_straight(input_diagram: &str, axis: FlowAxi
                     edge.path_d,
                 );
 
-                // No cross-axis detour: every vertex stays within a tight band of
-                // the first contact point (both endpoints are aligned on the
-                // cross axis in these fixtures).
+                // No cross-axis detour: every vertex stays within a tight band
+                // of the first contact point (both endpoints
+                // are aligned on the cross axis in these
+                // fixtures).
                 let coords = parse_path_endpoints(&edge.path_d);
                 let first_cross = axis.cross(coords[0]);
                 for &point in &coords {
@@ -4570,10 +4581,10 @@ fn test_0043_cross_container_fan_from_protrusions_separated() {
         }
 
         // Ordering: both `ranks_slots` and `labels_offsets` sweep left, and
-        // `ranks_slots`'s lateral span contains `labels_offsets`'s descent column,
-        // so `ranks_slots` sweeps over it and must turn **higher** (smaller y) so
-        // its sweep passes above `labels_offsets`'s descent rather than crossing
-        // it.
+        // `ranks_slots`'s lateral span contains `labels_offsets`'s descent
+        // column, so `ranks_slots` sweeps over it and must turn
+        // **higher** (smaller y) so its sweep passes above
+        // `labels_offsets`'s descent rather than crossing it.
         let (y_ranks_slots, ..) = jog("t_node_ranks", "t_slot_indices");
         let (y_labels_offsets, ..) = jog("t_edge_labels", "t_offsets");
         assert!(
@@ -4785,8 +4796,9 @@ fn test_0039_mid_rank_to_high_rank_bottom_to_top_routes_cleanly() {
 fn assert_described_container_fan_routes_cleanly(input_diagram: &str, axis: FlowAxis) {
     for svg_elements in build_svg_elements_for_diagram(input_diagram) {
         for edge in svg_elements.svg_edge_infos.iter() {
-            // Only orthogonal dependency edges follow the rank flow; interaction
-            // (`txn_*`) edges are direct curves and are exempt.
+            // Only orthogonal dependency edges follow the rank flow;
+            // interaction (`txn_*`) edges are direct curves and are
+            // exempt.
             if !edge.edge_group_id.as_str().starts_with("edge_dep_") {
                 continue;
             }

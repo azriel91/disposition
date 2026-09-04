@@ -377,9 +377,10 @@ impl OrthoProtrusionCalculator {
         for (group_idx, group) in all_pass1_groups.iter().enumerate() {
             // Direct-curvature edges (e.g. interaction edges drawn as
             // `DirectCurved`) bypass spacers and protrusions entirely -- pass 2
-            // ignores their `OrthoProtrusionParams`. They must therefore neither
-            // consume nor influence the shared protrusion band that sizes the
-            // real orthogonal (dependency) edges, so skip the whole group.
+            // ignores their `OrthoProtrusionParams`. They must therefore
+            // neither consume nor influence the shared protrusion
+            // band that sizes the real orthogonal (dependency)
+            // edges, so skip the whole group.
             if group_is_direct[group_idx] {
                 continue;
             }
@@ -466,9 +467,10 @@ impl OrthoProtrusionCalculator {
                     // measured beyond the from-node's envelope; the fixed
                     // wrapper width is added back at write time so the
                     // protrusion still spans the from-node's own edge label.
-                    // Without spacers, the divergent-sibling adjustment supplies
-                    // the own-label clearance, so the band stays in the full
-                    // inner-face gap and no clearance is added here.
+                    // Without spacers, the divergent-sibling adjustment
+                    // supplies the own-label clearance, so
+                    // the band stays in the full inner-face
+                    // gap and no clearance is added here.
                     let from_envelope_clearance = if spacer_coordinates.is_empty() {
                         0.0
                     } else {
@@ -559,8 +561,9 @@ impl OrthoProtrusionCalculator {
                         node_nesting_infos,
                     );
 
-                    // Symmetric to the from endpoint: the wrapper width is added
-                    // back at write time for spacer-crossing edges.
+                    // Symmetric to the from endpoint: the wrapper width is
+                    // added back at write time for
+                    // spacer-crossing edges.
                     let to_envelope_clearance = if spacer_coordinates.is_empty() {
                         0.0
                     } else {
@@ -748,7 +751,8 @@ impl OrthoProtrusionCalculator {
                                 GapSide::Low
                             };
 
-                            // This leg aligns the first spacer to the from-node.
+                            // This leg aligns the first spacer to the
+                            // from-node.
                             let first_entry_jog_far = OrthoProtrusionGeometry::cross_axis_coord(
                                 pass1_info.from_node_x,
                                 pass1_info.from_node_y,
@@ -897,8 +901,8 @@ impl OrthoProtrusionCalculator {
             .values_mut()
             .for_each(|entries| Self::protrusions_assign(entries, &mut result));
 
-        // === Step 4: Propagate node protrusions to shared spacer sides (fallback) ===
-        // //
+        // === Step 4: Propagate node protrusions to shared spacer sides
+        // (fallback) === //
         //
         // The first spacer's entry and last spacer's exit are now
         // registered as separate rank-gap entries and assigned their
@@ -941,8 +945,8 @@ impl OrthoProtrusionCalculator {
             }
         }
 
-        // === Step 5: Enforce minimum protrusions to clear divergent ancestor siblings
-        // === //
+        // === Step 5: Enforce minimum protrusions to clear divergent ancestor
+        // siblings === //
         //
         // For edges where the from/to nodes are at different nesting levels,
         // the protrusion for each endpoint must be large enough to clear all
@@ -990,12 +994,13 @@ impl OrthoProtrusionCalculator {
         // === Step 5.6: Nest approach legs of edges entering the same to-face
         // from different rank-gap buckets === //
         //
-        // A cross-container (spacer-crossing) edge's to-endpoint is keyed by the
-        // LCA-level rank gap, while a plain edge into the same nested node is
-        // keyed by that node's container-level rank gap. They never compete in
-        // Step 3, so their approach legs are chosen independently and can cross.
-        // This step nests the legs of all edges entering a shared `(to-node,
-        // to-face)` when such a mix is present.
+        // A cross-container (spacer-crossing) edge's to-endpoint is keyed by
+        // the LCA-level rank gap, while a plain edge into the same
+        // nested node is keyed by that node's container-level rank gap.
+        // They never compete in Step 3, so their approach legs are
+        // chosen independently and can cross. This step nests the legs
+        // of all edges entering a shared `(to-node, to-face)` when such
+        // a mix is present.
         Self::protrusions_separate_shared_to_face_channels(
             all_pass1_groups,
             to_slot_indices_all,
@@ -1010,12 +1015,13 @@ impl OrthoProtrusionCalculator {
 
         // === Step 5.7: Nest the bends of a symmetric edge pair === //
         //
-        // A symmetric dependency between two nodes at the same rank produces two
-        // opposite-direction edges sharing the same pair of (opposite-aligned)
-        // faces. Each edge's lateral bend sits at its to-endpoint's protrusion
-        // tip. When one of the nodes is nested, both bends are forced into the
-        // narrow inter-container gap and can end up interleaved -- each edge's
-        // long horizontal run crossing the other's bend twice (e.g. `0012` in
+        // A symmetric dependency between two nodes at the same rank produces
+        // two opposite-direction edges sharing the same pair of
+        // (opposite-aligned) faces. Each edge's lateral bend sits at
+        // its to-endpoint's protrusion tip. When one of the nodes is
+        // nested, both bends are forced into the narrow inter-container
+        // gap and can end up interleaved -- each edge's long horizontal
+        // run crossing the other's bend twice (e.g. `0012` in
         // the top/bottom flow). This step detects such a pair and, when its
         // bends cross, collapses each edge to a clean nested Z whose bend sits
         // at its own from-side container-clearance point.
@@ -1031,13 +1037,14 @@ impl OrthoProtrusionCalculator {
 
         // === Step 6: Finalise protrusion depths for cycle edges === //
         //
-        // For cycle edges registered in the adjacent rank gap (Step 2), equalise
-        // from and to protrusions to produce symmetric U-shaped arcs.
+        // For cycle edges registered in the adjacent rank gap (Step 2),
+        // equalise from and to protrusions to produce symmetric
+        // U-shaped arcs.
         //
         // For unregistered cycle edges (boundary ranks or Left/Right faces),
         // group by routing direction and assign stacked depths
-        // `(N * MIN_PROTRUSION_PX down to 1 * MIN_PROTRUSION_PX)` so that edges in
-        // the same group do not overlap.
+        // `(N * MIN_PROTRUSION_PX down to 1 * MIN_PROTRUSION_PX)` so that edges
+        // in the same group do not overlap.
         Self::protrusions_assign_cycle_edges(
             all_pass1_groups,
             from_slot_indices_all,
@@ -1369,14 +1376,15 @@ impl OrthoProtrusionCalculator {
             .map(|i| side_depth(i, n_high, high_band, high_floor))
             .collect();
 
-        // Separate the spacer-entry legs that actually overlap. The proportional
-        // band split crams every endpoint of a side into one band sized by the
-        // *tightest* `rank_gap_px` in the whole bucket, so a fan of cross-container
-        // legs sharing one LCA gap collapses onto (near-)identical depths and
-        // reads as a single line. This re-spaces only the spacer-entry legs whose
+        // Separate the spacer-entry legs that actually overlap. The
+        // proportional band split crams every endpoint of a side into
+        // one band sized by the *tightest* `rank_gap_px` in the whole
+        // bucket, so a fan of cross-container legs sharing one LCA gap
+        // collapses onto (near-)identical depths and reads as a single
+        // line. This re-spaces only the spacer-entry legs whose
         // cross-axis spans overlap, deepening each into its own channel (so it
-        // lifts toward the inter-rank gap) but never past its same-edge connecting
-        // partner, so the path cannot reverse.
+        // lifts toward the inter-rank gap) but never past its same-edge
+        // connecting partner, so the path cannot reverse.
         Self::jogs_separate(
             &low_ordered,
             &mut low_depths,
@@ -1484,9 +1492,9 @@ impl OrthoProtrusionCalculator {
         // sweeps over another leg's descent column crosses that descent unless
         // the two jogs are nested at distinct depths. For a spacer-entry or
         // to-endpoint the path turns onto and then continues along the
-        // endpoint's **own** column (`cross_axis_coord`); for a from-endpoint or
-        // spacer-exit it turns off toward the **next** contact, continuing along
-        // that column (`jog_far_cross_axis`).
+        // endpoint's **own** column (`cross_axis_coord`); for a from-endpoint
+        // or spacer-exit it turns off toward the **next** contact,
+        // continuing along that column (`jog_far_cross_axis`).
         let descent_col = |entry: &RankGapEntry| -> f32 {
             match entry.endpoint_kind {
                 RankGapEndpointKind::SpacerEntry { .. } | RankGapEndpointKind::ToEndpoint => {
@@ -1507,10 +1515,11 @@ impl OrthoProtrusionCalculator {
         };
         // All entries in one call share a gap side. The jog of an entry sits at
         // `boundary +/- depth` -- `+` on the `Low` side, `-` on the `High` side
-        // -- so the same physical nesting (the sweeping leg must clear the swept
-        // leg's descent) maps to **opposite** depth orders per side: on the
-        // `High` side a leg that sweeps over more descents must be **deeper**; on
-        // the `Low` side it must be **shallower**.
+        // -- so the same physical nesting (the sweeping leg must clear the
+        // swept leg's descent) maps to **opposite** depth orders per
+        // side: on the `High` side a leg that sweeps over more descents
+        // must be **deeper**; on the `Low` side it must be
+        // **shallower**.
         let high_side = matches!(ordered[0].gap_side, GapSide::High);
         // True when `i` must be deeper than `j` for their jogs to nest without
         // crossing (only meaningful when `i` sweeps over `j`).
@@ -1535,9 +1544,10 @@ impl OrthoProtrusionCalculator {
         // their depths have **collapsed** (within `JOG_SEPARATION_MIN_PX`,
         // reading as one line) or (b) their depth order **violates** the
         // span-containment nesting (a leg that sweeps over another's descent
-        // column is not on the correct side of it). Legs that are already nested
-        // and separated keep their band-split depth and act as fixed obstacles,
-        // so correctly-routed buckets are byte-for-byte unchanged.
+        // column is not on the correct side of it). Legs that are already
+        // nested and separated keep their band-split depth and act as
+        // fixed obstacles, so correctly-routed buckets are
+        // byte-for-byte unchanged.
         let participates: Vec<bool> = (0..n)
             .map(|i| {
                 movable(ordered[i])
@@ -1555,18 +1565,20 @@ impl OrthoProtrusionCalculator {
 
         // Only spacer legs are re-laid here, and a spacer has no arrow head, so
         // its shallowest depth is `MIN_PROTRUSION_PX` -- not the side `floor`,
-        // which may be `TO_PROTRUSION_MIN_PX` (the arrow-head clearance reserved
-        // for the side's *to-endpoints*). Clamping spacer legs to that larger
-        // to-endpoint floor would pin the shallow end of a long nested chain too
-        // high and collapse it (e.g. `ir_pass1` vs `layout_contacts` in the
-        // `0044` top gap, where the LCA bucket also holds deeply-nested
-        // to-endpoints). Use the spacer floor for the cap and the placement.
+        // which may be `TO_PROTRUSION_MIN_PX` (the arrow-head clearance
+        // reserved for the side's *to-endpoints*). Clamping spacer legs
+        // to that larger to-endpoint floor would pin the shallow end of
+        // a long nested chain too high and collapse it (e.g. `ir_pass1`
+        // vs `layout_contacts` in the `0044` top gap, where the LCA
+        // bucket also holds deeply-nested to-endpoints). Use the spacer
+        // floor for the cap and the placement.
         let floor = MIN_PROTRUSION_PX;
 
-        // The deepest a leg may protrude: its own `rank_gap_px` channel, further
-        // bounded so it leaves room above its fixed same-edge partner on the
-        // opposite side (`partner_depth`), keeping their summed depth within the
-        // shared physical gap so the connecting jog cannot reverse.
+        // The deepest a leg may protrude: its own `rank_gap_px` channel,
+        // further bounded so it leaves room above its fixed same-edge
+        // partner on the opposite side (`partner_depth`), keeping their
+        // summed depth within the shared physical gap so the connecting
+        // jog cannot reverse.
         let cap = |i: usize| -> f32 {
             let entry = ordered[i];
             let own = entry.rank_gap_px * MAX_GAP_FRACTION;
@@ -1585,27 +1597,31 @@ impl OrthoProtrusionCalculator {
         };
 
         // Re-lay the participating legs **deepest-first in span-containment
-        // order**: a leg that sweeps over another's descent column nests outside
-        // it, so the two need distinct depths with the sweeping leg on the
-        // correct side. A raw sweep *count* is not a valid order -- when `A`
-        // sweeps `B`, `A` must be deeper than `B` even if `B` sweeps more
-        // unrelated legs in total. Use the **longest-path layer** over the
-        // `sweeps_over` relation instead: `layer[i] = 1 + max(layer[j])` over the
+        // order**: a leg that sweeps over another's descent column nests
+        // outside it, so the two need distinct depths with the sweeping
+        // leg on the correct side. A raw sweep *count* is not a valid
+        // order -- when `A` sweeps `B`, `A` must be deeper than `B`
+        // even if `B` sweeps more unrelated legs in total. Use the
+        // **longest-path layer** over the `sweeps_over` relation
+        // instead: `layer[i] = 1 + max(layer[j])` over the
         // legs `i` sweeps over (`0` if none). `A` sweeps `B` then implies
-        // `layer[A] > layer[B]`, so ordering by layer puts the sweeping leg on the
-        // correct side and the ceiling-based placement below nests them.
+        // `layer[A] > layer[B]`, so ordering by layer puts the sweeping leg on
+        // the correct side and the ceiling-based placement below nests
+        // them.
         //
         // The relation is *usually* acyclic (a leg's descent column is an
         // endpoint of its own span), but two legs whose spans each contain the
-        // other's descent column **can** mutually sweep, forming a cycle. So the
-        // relaxation is capped at `n` passes -- a true DAG converges within its
-        // longest path (<= n), and a degenerate cycle is left with bounded
-        // (approximate) layers rather than looping forever.
+        // other's descent column **can** mutually sweep, forming a cycle. So
+        // the relaxation is capped at `n` passes -- a true DAG
+        // converges within its longest path (<= n), and a degenerate
+        // cycle is left with bounded (approximate) layers rather than
+        // looping forever.
         //
-        // On the `High` side a leg that sweeps over more must be **deeper** (its
-        // jog sits further from the high boundary); on the `Low` side, the
-        // reverse, so the layer sign is folded by `high_side`. Ties break by the
-        // wider channel (`cap`) then index.
+        // On the `High` side a leg that sweeps over more must be **deeper**
+        // (its jog sits further from the high boundary); on the `Low`
+        // side, the reverse, so the layer sign is folded by
+        // `high_side`. Ties break by the wider channel (`cap`) then
+        // index.
         let mut layer = vec![0usize; n];
         for _ in 0..n {
             let mut changed = false;
@@ -1665,14 +1681,16 @@ impl OrthoProtrusionCalculator {
                 depth = depth.min(ceiling);
             }
 
-            // Step below any overlapping fixed (non-participating) **spacer** leg
-            // whose depth falls within the separation band. Only spacer legs are
-            // obstacles: from / to endpoints share this LCA rank-gap bucket but
-            // sit at unrelated rank-axis positions (a deeply-nested to-endpoint is
+            // Step below any overlapping fixed (non-participating) **spacer**
+            // leg whose depth falls within the separation band.
+            // Only spacer legs are obstacles: from / to endpoints
+            // share this LCA rank-gap bucket but sit at unrelated
+            // rank-axis positions (a deeply-nested to-endpoint is
             // registered here yet physically descends far inside the container,
             // and its placeholder depth is overridden by Steps 5/5.5/5.6), so
-            // treating them as obstacles would wrongly push the top-of-container
-            // spacer legs down onto the floor and collapse them.
+            // treating them as obstacles would wrongly push the
+            // top-of-container spacer legs down onto the floor and
+            // collapse them.
             loop {
                 let conflict = (0..n)
                     .filter(|&j| {
@@ -2495,8 +2513,9 @@ impl OrthoProtrusionCalculator {
         entity_types: &EntityTypes<'id>,
         result: &mut [Vec<OrthoProtrusionParams>],
     ) {
-        // Non-cycle endpoint adjustments, grouped by the sibling row they clear.
-        // Endpoints in the same group are staggered to distinct depths.
+        // Non-cycle endpoint adjustments, grouped by the sibling row they
+        // clear. Endpoints in the same group are staggered to distinct
+        // depths.
         let mut row_groups: Map<DivergentSiblingRowKey<'id>, Vec<EndpointAdjustment>> = Map::new();
 
         for (group_idx, group) in all_pass1_groups.iter().enumerate() {
@@ -2536,9 +2555,10 @@ impl OrthoProtrusionCalculator {
                 // the from-node's and to-node's containers. The from / to
                 // protrusion then only needs to reach the nearest spacer, not
                 // exit the entire container. Applying the divergent-sibling
-                // adjustment in this case would force the protrusion all the way
-                // to the container's far boundary, causing the path to overshoot
-                // the spacer and produce a zigzag.
+                // adjustment in this case would force the protrusion all the
+                // way to the container's far boundary, causing
+                // the path to overshoot the spacer and produce
+                // a zigzag.
                 //
                 // Separation of multiple spacer-crossing edges that enter the
                 // same to-node is handled separately, in
@@ -2814,7 +2834,8 @@ impl OrthoProtrusionCalculator {
             }
 
             // The gap between the spacer exit and the to-node face along the
-            // rank axis. All entries share the same to-node and exit coordinate.
+            // rank axis. All entries share the same to-node and exit
+            // coordinate.
             let available = (entries[0].to_face_coord - entries[0].exit_coord).abs();
             let to_min = entries
                 .iter()
@@ -3061,7 +3082,8 @@ impl OrthoProtrusionCalculator {
         result: &mut [Vec<OrthoProtrusionParams>],
     ) {
         for (group_idx, group) in all_pass1_groups.iter().enumerate() {
-            // Collect this group's edges that can take part in a symmetric pair.
+            // Collect this group's edges that can take part in a symmetric
+            // pair.
             let candidates: Vec<usize> = group
                 .pass1_infos
                 .iter()
@@ -3156,10 +3178,11 @@ impl OrthoProtrusionCalculator {
             return;
         }
 
-        // Leave a small gap between the two protrusion tips (rather than letting
-        // them meet exactly) so the bend renders as a rounded Z rather than a
-        // sharp straight corner. `2 * ARC_RADIUS` keeps each rounded leg clear
-        // of the arc-placement guards in `connect_waypoints`.
+        // Leave a small gap between the two protrusion tips (rather than
+        // letting them meet exactly) so the bend renders as a rounded Z
+        // rather than a sharp straight corner. `2 * ARC_RADIUS` keeps
+        // each rounded leg clear of the arc-placement guards in
+        // `connect_waypoints`.
         let tip_gap = 2.0 * ARC_RADIUS;
 
         let from_prot_a = result[group_idx][edge_idx_a].from_protrusion;
@@ -3206,8 +3229,9 @@ impl OrthoProtrusionCalculator {
         let to_prot_b = result[group_idx][edge_idx_b].to_protrusion;
 
         // Build polylines for the current and the collapsed configurations. The
-        // bend sits at the to-protrusion tip (as `connect_waypoints` places it),
-        // so each configuration is captured by its to-protrusion value.
+        // bend sits at the to-protrusion tip (as `connect_waypoints` places
+        // it), so each configuration is captured by its to-protrusion
+        // value.
         let poly_a_current = Self::symmetric_pair_polyline(
             from_info_a,
             to_info_a,
@@ -3515,30 +3539,35 @@ impl OrthoProtrusionCalculator {
         let node_ranks = node_ranks_nested.ranks_for(divergent_ancestor_parent_id_from)?;
         let &div_ancestor_rank = node_ranks.get(divergent_ancestor_id_from)?;
 
-        // 5. Collect same-rank siblings of the same node category (including the
-        //    divergent ancestor). Nodes from other categories (e.g. process nodes) are
-        //    excluded so that thing-node edges are not routed around process nodes.
+        // 5. Collect same-rank siblings of the same node category (including
+        //    the divergent ancestor). Nodes from other categories (e.g. process
+        //    nodes) are excluded so that thing-node edges are not routed around
+        //    process nodes.
         //
         //    The divergent ancestor of `other_node_id` at the LCA level is also
-        //    excluded. For forward-facing cross-container edges (adjacent divergent
-        //    ancestors), the protrusion only needs to clear the source's own container
-        //    boundary, not route around the target container. Excluding the target's
-        //    divergent ancestor prevents over-protrusion that would make
+        //    excluded. For forward-facing cross-container edges (adjacent
+        // divergent    ancestors), the protrusion only needs to clear
+        // the source's own container    boundary, not route around the
+        // target container. Excluding the target's    divergent
+        // ancestor prevents over-protrusion that would make
         //    `from_protrusion_capped` zero out the source protrusion.
         //
-        //    Additionally, siblings outside the range between the `from` and `to`
-        //    divergent ancestors (by nesting-path index) are excluded. For adjacent
-        //    divergent-ancestor pairs, the protrusion only needs to exit the source
-        //    container and reach the gap to the destination -- not route around any
-        //    further containers past the destination. Only siblings that lie on the
-        //    same side as the `from` ancestor (up to and including the `to` ancestor
-        //    position) are considered. The nesting-path index reliably reflects the
-        //    structural ordering without relying on layout coordinates.
+        //    Additionally, siblings outside the range between the `from` and
+        // `to`    divergent ancestors (by nesting-path index) are
+        // excluded. For adjacent    divergent-ancestor pairs, the
+        // protrusion only needs to exit the source    container and
+        // reach the gap to the destination -- not route around any
+        //    further containers past the destination. Only siblings that lie on
+        // the    same side as the `from` ancestor (up to and including
+        // the `to` ancestor    position) are considered. The
+        // nesting-path index reliably reflects the    structural
+        // ordering without relying on layout coordinates.
         //
         //    For cycle edges the equalization in Step 6 takes the max of both
-        //    endpoints' protrusions, so excluding the target's ancestor from the from-
-        //    computation is compensated by the to-computation (which excludes the
-        //    from-ancestor instead), and the max covers all nodes correctly.
+        //    endpoints' protrusions, so excluding the target's ancestor from
+        // the from-    computation is compensated by the to-computation
+        // (which excludes the    from-ancestor instead), and the max
+        // covers all nodes correctly.
         let node_category = Self::node_category(node_id_from, entity_types);
         let divergent_ancestor_id_to =
             Self::divergent_ancestor_id(node_id_to, lca_depth, node_nesting_infos);

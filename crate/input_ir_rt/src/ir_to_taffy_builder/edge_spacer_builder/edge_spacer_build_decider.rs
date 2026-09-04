@@ -59,8 +59,8 @@ impl EdgeSpacerBuildDecider {
             .ancestor_chain
             .contains(container_node_id);
 
-        // We create a spacer node for edges where one node is inside the container and
-        // one is outside.
+        // We create a spacer node for edges where one node is inside the
+        // container and one is outside.
         match (
             container_node_contains_node_from,
             container_node_contains_node_to,
@@ -94,9 +94,10 @@ impl EdgeSpacerBuildDecider {
             node_nesting_info_to
         };
 
-        // Find which direct child of this container is the ancestor of the inside
-        // endpoint. The ancestor chain includes the inside endpoint itself, so we look
-        // for the container in the chain and take the next element.
+        // Find which direct child of this container is the ancestor of the
+        // inside endpoint. The ancestor chain includes the inside
+        // endpoint itself, so we look for the container in the chain
+        // and take the next element.
         //
         // # Example
         //
@@ -112,8 +113,8 @@ impl EdgeSpacerBuildDecider {
         //
         // For `a000`, the `ancestor_chain` is `["a", "a0", "a00", "a000"]`.
         //
-        // The container depth of `a0` in the chain is `1` (the index of `a0` in the
-        // chain).
+        // The container depth of `a0` in the chain is `1` (the index of `a0` in
+        // the chain).
         let container_depth_in_chain = node_nesting_info_of_contained_node
             .ancestor_chain
             .iter()
@@ -121,20 +122,21 @@ impl EdgeSpacerBuildDecider {
         let container_depth = container_depth_in_chain
             .expect("We just confirmed the `container_node` is in this node's `ancestor_chain`.");
 
-        // Skip creating the spacer node if the container itself is one of the endpoints
-        // (ancestor_chain includes self, so check that the inside endpoint is not the
-        // container itself).
+        // Skip creating the spacer node if the container itself is one of the
+        // endpoints (ancestor_chain includes self, so check that the
+        // inside endpoint is not the container itself).
         //
-        // The `target_child_id` is the node ID of the direct child of the container
-        // node, which *may* be the inside endpoint.
+        // The `target_child_id` is the node ID of the direct child of the
+        // container node, which *may* be the inside endpoint.
         let target_child_id = node_nesting_info_of_contained_node
             .ancestor_chain
             .get(container_depth + 1);
         let target_child_id = match target_child_id {
             Some(target_child_id) => target_child_id,
             None => {
-                // The container node is the deepest element, i.e. the inside endpoint IS the
-                // container node, so skip creating a spacer node.
+                // The container node is the deepest element, i.e. the inside
+                // endpoint IS the container node, so skip
+                // creating a spacer node.
                 return EdgeSpacerBuildDecision::Skip(
                     EdgeSpacerBuildDecisionSkip::ContainerNodeIsFromOrToNode {
                         node_id_from: edge.from.clone(),

@@ -26,7 +26,8 @@ impl CompletionEngine {
             return Vec::new();
         };
         // The def name (`$ref`) of the container *before* dereferencing -- e.g.
-        // `ThingNames` -- identifies which dynamic map-key suggestions to offer.
+        // `ThingNames` -- identifies which dynamic map-key suggestions to
+        // offer.
         let container_ref_name = DiagramSchema::ref_name(container);
         let container = schema.deref(container);
 

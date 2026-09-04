@@ -68,8 +68,8 @@ impl LspServerAsync for DispositionLspServer {
         let ready = Rc::new(Cell::new(false));
         let outbox = Rc::new(RefCell::new(Vec::<String>::new()));
 
-        // Worker -> main: ready signal flushes the outbox; everything else is an
-        // LSP message pushed to the editor's client.
+        // Worker -> main: ready signal flushes the outbox; everything else is
+        // an LSP message pushed to the editor's client.
         let onmessage = {
             let worker = worker.clone();
             let ready = Rc::clone(&ready);

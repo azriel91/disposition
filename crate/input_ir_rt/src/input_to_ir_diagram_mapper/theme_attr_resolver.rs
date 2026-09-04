@@ -137,7 +137,8 @@ impl ThemeAttrResolver {
         style_aliases: &StyleAliases<'id>,
         state: &mut (Option<f32>, Option<f32>, Option<f32>, Option<f32>),
     ) {
-        // First, check style_aliases_applied (lower priority within this partials)
+        // First, check style_aliases_applied (lower priority within this
+        // partials)
         partials
             .style_aliases_applied()
             .iter()
@@ -243,7 +244,8 @@ impl ThemeAttrResolver {
         style_aliases: &StyleAliases<'id>,
         state: &mut (Option<f32>, Option<f32>, Option<f32>, Option<f32>),
     ) {
-        // First, check style_aliases_applied (lower priority within this partials)
+        // First, check style_aliases_applied (lower priority within this
+        // partials)
         partials
             .style_aliases_applied()
             .iter()
@@ -342,7 +344,8 @@ impl ThemeAttrResolver {
         style_aliases: &StyleAliases<'id>,
         state: &mut Option<f32>,
     ) {
-        // First, check style_aliases_applied (lower priority within this partials)
+        // First, check style_aliases_applied (lower priority within this
+        // partials)
         partials
             .style_aliases_applied()
             .iter()
@@ -395,7 +398,8 @@ impl ThemeAttrResolver {
         style_aliases: &StyleAliases<'id>,
         state: &mut Option<f32>,
     ) {
-        // First, check style_aliases_applied (lower priority within this partials)
+        // First, check style_aliases_applied (lower priority within this
+        // partials)
         partials
             .style_aliases_applied()
             .iter()
@@ -458,7 +462,8 @@ impl ThemeAttrResolver {
         style_aliases: &StyleAliases<'id>,
         state: &mut (Option<f32>, Option<f32>, Option<f32>, Option<f32>),
     ) {
-        // First, check style_aliases_applied (lower priority within this partials)
+        // First, check style_aliases_applied (lower priority within this
+        // partials)
         partials
             .style_aliases_applied()
             .iter()

@@ -98,7 +98,8 @@ impl StyleAliasesSectionOps {
             &alias_new,
         );
 
-        // === 4. Rename inside theme_default.process_step_selected_styles === //
+        // === 4. Rename inside theme_default.process_step_selected_styles ===
+        // //
         Self::rename_in_theme_styles(
             &mut input_diagram.theme_default.process_step_selected_styles,
             &alias_old,

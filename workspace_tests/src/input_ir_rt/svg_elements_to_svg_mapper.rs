@@ -104,8 +104,8 @@ fn test_rendered_svg_interaction_edge_arrow_head_has_animation_classes() -> Resu
         })
         .map(|svg_elements| SvgElementsToSvgMapper::map(&svg_elements))
         .for_each(|svg| {
-            // The rendered SVG should contain offset-path CSS properties for interaction
-            // edge arrowheads.
+            // The rendered SVG should contain offset-path CSS properties for
+            // interaction edge arrowheads.
             assert!(
                 svg.contains("offset-path"),
                 "Rendered SVG should contain offset-path for interaction arrowheads"

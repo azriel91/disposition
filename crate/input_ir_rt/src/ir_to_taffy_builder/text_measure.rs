@@ -30,7 +30,8 @@ pub(crate) fn compute_text_dimensions(
                 // Word wrap this line
                 let wrapped = wrap_line_monospace(line, max_chars);
                 wrapped.into_iter().for_each(|wrapped_line| {
-                    // Note: Ideally we can get a library to measure all kinds of graphemes.
+                    // Note: Ideally we can get a library to measure all kinds
+                    // of graphemes.
                     //
                     // I tried this:
                     //
@@ -81,8 +82,8 @@ pub(crate) fn line_width_measure(line: &str, char_width: f32) -> f32 {
 
     // Add one character width
     //
-    // Without this, even with node padding, the text characters reach to both ends
-    // of the node, and sometimes the last character wraps down.
+    // Without this, even with node padding, the text characters reach to both
+    // ends of the node, and sometimes the last character wraps down.
     //
     // Note that we shift the x coordinates of each line of text by `0.5 *
     // char_width` in `highlighted_spans_compute`.

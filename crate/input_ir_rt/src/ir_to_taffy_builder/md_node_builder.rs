@@ -529,8 +529,9 @@ impl MdNodeBuilder {
                     Some(align_cols) => {
                         // Right-align the marker within an `align_cols`-wide
                         // column: the left margin is the column width minus the
-                        // marker's own width, so the marker's right edge (and the
-                        // body text after the gap) is uniform across the list.
+                        // marker's own width, so the marker's right edge (and
+                        // the body text after the gap)
+                        // is uniform across the list.
                         let column_width = (f32::from(*align_cols) * char_width).ceil();
                         let marker_width = md_token_width_measure(text, char_width);
                         let margin_left = (column_width - marker_width).max(0.0);

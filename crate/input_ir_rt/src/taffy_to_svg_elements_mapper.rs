@@ -308,9 +308,9 @@ impl TaffyToSvgElementsMapper {
         );
 
         // Append the git-graph connectors between process steps. These bypass
-        // the thing/tag edge router entirely; their tailwind classes are already
-        // present in `tailwind_classes` (resolved from the theme's edge_defaults
-        // during IR mapping).
+        // the thing/tag edge router entirely; their tailwind classes are
+        // already present in `tailwind_classes` (resolved from the
+        // theme's edge_defaults during IR mapping).
         svg_edge_infos.extend(ProcessStepGraphEdgesBuilder::build(
             ir_diagram,
             taffy_tree,

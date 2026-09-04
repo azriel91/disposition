@@ -151,7 +151,8 @@ impl ProcessStepGraphCalculator {
         for (row, step) in rows.iter().enumerate() {
             let row = row as u32;
 
-            // Incoming connector lanes (lanes whose pending target is this step).
+            // Incoming connector lanes (lanes whose pending target is this
+            // step).
             let incoming_lanes: Vec<usize> = active_lanes
                 .iter()
                 .enumerate()
@@ -168,7 +169,8 @@ impl ProcessStepGraphCalculator {
                 .copied()
                 .unwrap_or_else(|| Self::lane_first_free(&mut active_lanes));
 
-            // Free all incoming lanes -- they terminate at (merge into) this step.
+            // Free all incoming lanes -- they terminate at (merge into) this
+            // step.
             for incoming_lane in &incoming_lanes {
                 active_lanes[*incoming_lane] = None;
             }
@@ -185,15 +187,16 @@ impl ProcessStepGraphCalculator {
                     let is_back_edge = row_of.get(target).copied().unwrap_or(0) <= row;
 
                     let edge_lane = if index == 0 || is_back_edge {
-                        // First forward branch (and any back edge) continues the
-                        // step's own lane.
+                        // First forward branch (and any back edge) continues
+                        // the step's own lane.
                         lane
                     } else {
                         Self::lane_first_free(&mut active_lanes)
                     };
 
-                    // Reserve the lane for forward connectors so later steps know
-                    // it is occupied (a bypass lane). Back connectors target an
+                    // Reserve the lane for forward connectors so later steps
+                    // know it is occupied (a bypass lane).
+                    // Back connectors target an
                     // earlier row, so they are not reserved.
                     if !is_back_edge {
                         active_lanes[edge_lane] = Some(target.clone());

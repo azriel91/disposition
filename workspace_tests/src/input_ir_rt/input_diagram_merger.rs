@@ -42,7 +42,8 @@ fn test_merge_example_input_over_base_produces_merged() {
     let type_organisation = id!("type_organisation");
     assert!(merged.theme_types_styles.contains_key(&type_organisation));
 
-    // Verify CSS is present (from base, preserved since overlay has same content)
+    // Verify CSS is present (from base, preserved since overlay has same
+    // content)
     assert!(!merged.css.is_empty());
     assert!(merged.css.as_str().contains("stroke-dashoffset-move"));
 

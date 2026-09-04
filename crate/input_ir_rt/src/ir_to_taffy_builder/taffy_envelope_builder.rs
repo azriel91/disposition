@@ -84,15 +84,18 @@ impl TaffyEnvelopeBuilder {
         let md_content_node_padding = LengthPercentage::length(MD_CONTENT_NODE_PADDING);
         let pad = LengthPercentage::length(EDGE_LABEL_PADDING_PX);
 
-        // Halo clearance (`margin`, computed per-edge in `Self::label_margin_build`
-        // since it depends on the edge's own dependency/interaction kind) is
-        // applied in `Self::label_slot_build`, not baked into these base styles --
-        // see `Self::label_margin_build`'s doc comment for the full explanation.
+        // Halo clearance (`margin`, computed per-edge in
+        // `Self::label_margin_build` since it depends on the edge's own
+        // dependency/interaction kind) is applied in
+        // `Self::label_slot_build`, not baked into these base styles --
+        // see `Self::label_margin_build`'s doc comment for the full
+        // explanation.
         //
         // For Top/Bottom faces the edge contacts the left x edge of the label
         // for all rank directions (sibling order matches declaration order,
         // see `TaffyContainerBuilder::rank_taffy_ids_reverse_if_direction_reversed`).
-        // Padding goes on the opposite side to avoid overlapping adjacent labels.
+        // Padding goes on the opposite side to avoid overlapping adjacent
+        // labels.
         let label_leaf_style_top_bottom = Style {
             flex_shrink: 0.0,
             padding: Rect {
@@ -214,8 +217,8 @@ impl TaffyEnvelopeBuilder {
             },
         );
 
-        // Place diagram_node_wrapper_node at row 2, col 2 (center cell of the 3x3
-        // grid).
+        // Place diagram_node_wrapper_node at row 2, col 2 (center cell of the
+        // 3x3 grid).
         let diagram_wrapper_style = taffy_tree
             .style(diagram_node_wrapper_node)
             .unwrap_or_else(|e| {
@@ -271,7 +274,8 @@ impl TaffyEnvelopeBuilder {
             },
         );
 
-        // edge_wrapper_bottom: row 3, col 2 (bottom-middle cell of the 3x3 grid)
+        // edge_wrapper_bottom: row 3, col 2 (bottom-middle cell of the 3x3
+        // grid)
         let edge_wrapper_bottom = taffy_tree
             .new_with_children(
                 Style {
@@ -309,15 +313,17 @@ impl TaffyEnvelopeBuilder {
         //
         // The center column is `max_content` rather than `auto`. With `auto`,
         // taffy measures the grid's intrinsic height (its flex base size in the
-        // surrounding column) by laying the center cell out at its *min-content*
-        // width, which makes a wrapping markdown description (node title / body)
-        // wrap to one word per line and report a hugely inflated height. The
-        // grid then carries that height into the rank container and the whole
-        // diagram. Pinning the center column to `max_content` keeps the node at
+        // surrounding column) by laying the center cell out at its
+        // *min-content* width, which makes a wrapping markdown
+        // description (node title / body) wrap to one word per line and
+        // report a hugely inflated height. The grid then carries that
+        // height into the rank container and the whole diagram. Pinning
+        // the center column to `max_content` keeps the node at
         // its natural (unwrapped) content width during that measurement, so the
-        // height reflects the laid-out content rather than the min-content wrap.
-        // The resulting width matches the previous `auto` result for the
-        // unconstrained diagrams we render (auto's max is already max-content).
+        // height reflects the laid-out content rather than the min-content
+        // wrap. The resulting width matches the previous `auto` result
+        // for the unconstrained diagrams we render (auto's max is
+        // already max-content).
         let envelope_node = taffy_tree
             .new_with_children(
                 Style {

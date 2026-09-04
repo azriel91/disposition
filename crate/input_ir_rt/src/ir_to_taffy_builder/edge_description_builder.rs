@@ -79,7 +79,8 @@ impl EdgeDescriptionBuilder {
         let mut edge_description_taffy_nodes: Map<EdgeId<'static>, EdgeDescriptionTaffyNodes> =
             Map::new();
 
-        // Collect per-edge description leaf nodes grouped by insertion position.
+        // Collect per-edge description leaf nodes grouped by insertion
+        // position.
         //
         // Inner BTreeMap key: `SiblingIndexMiddleAndEdgeId` -- sorted so
         // descriptions at the same position are ordered by sibling proximity

@@ -1,5 +1,7 @@
-#![allow(clippy::useless_format)] // rustc 1.99.0-nightly (3659db0d3 2026-07-05) complains about
-                                  // `class: "{css}"`, but these are needed by dioxus.
+#![allow(clippy::useless_format)] // rustc 1.99.0-nightly (3659db0d3 2026-07-05)
+                                  // complains about
+                                  // `class: "{css}"`, but these are needed by
+                                  // dioxus.
                                   //
                                   // Fix on dioxus' side is tracked in:
                                   //

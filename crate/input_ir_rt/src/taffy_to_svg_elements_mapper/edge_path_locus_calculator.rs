@@ -53,8 +53,8 @@ impl EdgePathLocusCalculator {
             Err(_) => return edge_locus,
         };
 
-        // We expect only one contour, since the arrow head should overlap with the
-        // edge path body.
+        // We expect only one contour, since the arrow head should overlap with
+        // the edge path body.
         contours
             .contours()
             .next()

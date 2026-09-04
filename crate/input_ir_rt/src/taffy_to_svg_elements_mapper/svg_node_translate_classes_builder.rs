@@ -89,8 +89,8 @@ impl SvgNodeTranslateClassesBuilder {
         let mut path_d = path_d_collapsed.to_string();
         StringCharReplacer::replace_inplace(&mut path_d, ' ', '_');
 
-        // The `d` attribute only applies to the wrapper `<path>`, not the `<path>`
-        // representing the circle.
+        // The `d` attribute only applies to the wrapper `<path>`, not the
+        // `<path>` representing the circle.
         writeln!(
             &mut classes,
             "{TW_QUALIFIER_NODE_WRAPPER}:[d:path('{path_d}')]"
@@ -203,8 +203,8 @@ impl SvgNodeTranslateClassesBuilder {
         // Base translate-y for collapsed state
         writeln!(&mut classes, "translate-y-[{base_y}px]").unwrap();
 
-        // For each previous process, add a class that moves this node down when that
-        // process is focused
+        // For each previous process, add a class that moves this node down when
+        // that process is focused
         (0..process_index).for_each(|prev_idx| {
             let process_steps_height_prev = &process_steps_height[prev_idx];
             let ProcessStepsHeight {

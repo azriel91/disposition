@@ -48,9 +48,10 @@ impl MdSpansComputer {
         for (node_id, md_node_taffy_ids_entry) in md_node_taffy_ids {
             // Compute the absolute position of the diagram wrapper node.
             //
-            // The wrapper is CSS-translated to (wrapper_abs_x, wrapper_abs_y), so
-            // all span coordinates must be relative to that origin to avoid being
-            // double-translated when the `<g>` element is rendered.
+            // The wrapper is CSS-translated to (wrapper_abs_x, wrapper_abs_y),
+            // so all span coordinates must be relative to that
+            // origin to avoid being double-translated when the
+            // `<g>` element is rendered.
             let wrapper_abs_xy = node_id_to_taffy
                 .get(node_id)
                 .and_then(|&taffy_node_ids| {
@@ -327,7 +328,8 @@ impl MdSpansComputer {
                 });
             }
 
-            // Sort into visual lines: primary key = floor(rel_y), secondary key = rel_x.
+            // Sort into visual lines: primary key = floor(rel_y), secondary key
+            // = rel_x.
             pending.sort_by(|a, b| {
                 let line_a = a.abs_y.floor() as i32;
                 let line_b = b.abs_y.floor() as i32;
@@ -473,13 +475,16 @@ impl MdSpansComputer {
                         let mut run_end_x = item.abs_x + item.layout_width;
                         j += 1;
 
-                        // Collect consecutive tokens on the same line with the same style.
+                        // Collect consecutive tokens on the same line with the
+                        // same style.
                         while j < line_items.len() {
                             if let TaffyNodeCtx::MdToken(next_ctx) = &line_items[j].ctx
                                 && next_ctx.md_style == run_style
                             {
-                                // Insert a space only when the layout gap to the
-                                // next token is a word gap. Glued tokens within a
+                                // Insert a space only when the layout gap to
+                                // the
+                                // next token is a word gap. Glued tokens within
+                                // a
                                 // word abut (gap ~0), so they are concatenated.
                                 let gap = line_items[j].abs_x - run_end_x;
                                 if gap > char_width * 0.5 {
@@ -519,8 +524,9 @@ impl MdSpansComputer {
                         j += 1;
                     }
                     _ => {
-                        // Non-markdown context nodes should not appear inside a markdown block
-                        // row, but skip gracefully if encountered.
+                        // Non-markdown context nodes should not appear inside a
+                        // markdown block row, but skip
+                        // gracefully if encountered.
                         j += 1;
                     }
                 }

@@ -150,7 +150,8 @@ fn dynamic_thing_ids_offered_in_edge_things() {
 #[test]
 fn theme_attr_keys_offered_in_css_class_partials() {
     // `node_defaults` (and any entity key) under a `ThemeStyles` map is a
-    // `CssClassPartials`, whose keys are `ThemeAttr`s plus `style_aliases_applied`.
+    // `CssClassPartials`, whose keys are `ThemeAttr`s plus
+    // `style_aliases_applied`.
     let text = "theme_types_styles:\n  type_service:\n    node_defaults:\n      ";
     let labels = labels(text, 3, 6);
 

@@ -153,8 +153,8 @@ pub fn ShareModal(
         // and prepending the origin + path.
         let yaml = share_state.to_string();
 
-        // Modern browsers don't need the full URL encoding, but we have to encode
-        // newlines.
+        // Modern browsers don't need the full URL encoding, but we have to
+        // encode newlines.
         //
         // ```rust
         // let yaml_encoded = urlencoding::encode(&yaml).to_string();
@@ -192,7 +192,8 @@ pub fn ShareModal(
 
     // Auto-focus and select the URL input when the modal appears.
     use_effect(move || {
-        let _show = show.read(); // Run this each time show changes, not only the first time.
+        let _show = show.read(); // Run this each time show changes, not only
+                                 // the first time.
         document::eval(
             "requestAnimationFrame(() => {\
                 var el = document.querySelector('[data-share-url-input]');\

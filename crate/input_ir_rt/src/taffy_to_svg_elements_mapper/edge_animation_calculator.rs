@@ -99,15 +99,16 @@ impl EdgeAnimationCalculator {
         let arrow_head_animation_name = format!("{edge_id_with_hyphens}--arrow-head-offset");
 
         // The `stroke-dashoffset` span this edge animates across: from
-        // `start_offset` (visible_segments_length) to `end_offset` (-trailing_gap).
-        // Sizing the keyframe window by this `travel` -- rather than the constant
-        // `visible_segments_length` -- is what keeps every edge in the group
-        // moving at the same pixel speed: the window width (in cycle-distance
-        // units) equals the distance the dash actually travels.
-        // Keyframe percentages for this edge's slot within the cycle. The edge
-        // animates from `preceding_travel` to `preceding_travel + travel`, so it
-        // starts exactly when the previous edge finished, and the leftover up to
-        // 100% is the constant end-of-cycle pause.
+        // `start_offset` (visible_segments_length) to `end_offset`
+        // (-trailing_gap). Sizing the keyframe window by this `travel`
+        // -- rather than the constant `visible_segments_length` -- is
+        // what keeps every edge in the group moving at the same pixel
+        // speed: the window width (in cycle-distance units) equals the
+        // distance the dash actually travels. Keyframe percentages for
+        // this edge's slot within the cycle. The edge animates from
+        // `preceding_travel` to `preceding_travel + travel`, so it
+        // starts exactly when the previous edge finished, and the leftover up
+        // to 100% is the constant end-of-cycle pause.
         let (start_pct, end_pct) = Self::active_window_pct(
             edge_animation_params,
             edge_path_info,
@@ -115,19 +116,21 @@ impl EdgeAnimationCalculator {
         );
 
         // The arrow head tracks the comet's leading tip, which travels the full
-        // path length from the `from` node to the `to` node. The tip reaches the
-        // `to` node face after exactly `path_length` of travel along the path, so
-        // -- in the same cycle-distance units as the body keyframes -- the head
-        // stays glued to the tip by animating its `offset-distance` from 0 to
-        // `path_length` over the window `[start_pct, arrow_head_node_pct]`, then
+        // path length from the `from` node to the `to` node. The tip reaches
+        // the `to` node face after exactly `path_length` of travel
+        // along the path, so -- in the same cycle-distance units as the
+        // body keyframes -- the head stays glued to the tip by
+        // animating its `offset-distance` from 0 to `path_length` over
+        // the window `[start_pct, arrow_head_node_pct]`, then
         // is held at the node face.
         //
-        // The head fades from opaque to transparent over the window from the tip
-        // contacting the node face (`arrow_head_node_pct`) to the trailing end of
-        // the visible segment contacting it (`arrow_head_tail_pct`, a further
-        // `visible_segments_length` of travel). This makes the head fully
-        // invisible by the time the body segment has passed the node, so it does
-        // not linger while the next edge in the group animates.
+        // The head fades from opaque to transparent over the window from the
+        // tip contacting the node face (`arrow_head_node_pct`) to the
+        // trailing end of the visible segment contacting it
+        // (`arrow_head_tail_pct`, a further `visible_segments_length`
+        // of travel). This makes the head fully invisible by the time
+        // the body segment has passed the node, so it does not linger
+        // while the next edge in the group animates.
         let arrow_head_end_offset = path_length;
         let arrow_head_start_pct = start_pct;
         let arrow_head_node_pct =
@@ -176,9 +179,10 @@ impl EdgeAnimationCalculator {
         // The arrow head travels along the offset-path (the forward edge path,
         // `from` -> `to`) at the same pixel speed as the body, staying solid
         // (opacity: 1) until its tip contacts the `to` node face at
-        // `arrow_head_node_pct`. It then fades out (opacity: 1 -> 0) while held at
-        // the node, reaching fully transparent once the trailing end of the
-        // visible segment also reaches the node face (`arrow_head_tail_pct`).
+        // `arrow_head_node_pct`. It then fades out (opacity: 1 -> 0) while held
+        // at the node, reaching fully transparent once the trailing end
+        // of the visible segment also reaches the node face
+        // (`arrow_head_tail_pct`).
         let mut arrow_head_keyframe_css = format!("@keyframes {arrow_head_animation_name} {{ ");
 
         if arrow_head_start_pct > 0.0 {
@@ -397,7 +401,8 @@ impl EdgeAnimationCalculator {
         let gap = edge_animation_params.gap_width;
         let visible_segments_length = edge_animation_params.visible_segments_length;
 
-        // Space available for visible segments after subtracting inter-segment gaps.
+        // Space available for visible segments after subtracting inter-segment
+        // gaps.
         let available = visible_segments_length - (n as f64 - 1.0) * gap;
         assert!(
             available > 0.0,

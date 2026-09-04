@@ -30,7 +30,8 @@ fn test_input_to_ir_mapping() {
     // There should be no issues during mapping
     assert!(issues.is_empty(), "Expected no issues, got: {:?}", issues);
 
-    // 1. Verify NodeNames populated from things, tags, processes, and process steps
+    // 1. Verify NodeNames populated from things, tags, processes, and process
+    //    steps
     // 18 things + 2 tags + 3 processes + 8 process steps = 31 nodes
     assert_eq!(31, diagram.nodes.len());
 
@@ -94,7 +95,8 @@ fn test_input_to_ir_mapping() {
     assert!(t_aws_children.contains_key(&t_aws_iam));
     assert!(t_aws_children.contains_key(&t_aws_ecr));
 
-    // 4. Verify EdgeGroups populated from thing_dependencies and thing_interactions
+    // 4. Verify EdgeGroups populated from thing_dependencies and
+    //    thing_interactions
     // 6 dependency edge groups + 6 interaction edge groups = 12
     assert_eq!(12, diagram.edge_groups.len());
 
@@ -169,7 +171,8 @@ fn test_input_to_ir_mapping() {
         .iter()
         .any(|entity_type| *entity_type == EntityType::DependencyEdgeCyclicForwardDefault));
 
-    // Edges should have interaction types (symmetric uses request/response types)
+    // Edges should have interaction types (symmetric uses request/response
+    // types)
     let ix_edge_id = id!("edge_ix_t_localhost__t_github_user_repo__pull__0");
     let ix_edge_types = diagram.entity_types.get(&ix_edge_id).unwrap();
     assert!(ix_edge_types
@@ -180,7 +183,8 @@ fn test_input_to_ir_mapping() {
     assert!(!diagram.css.is_empty());
 
     // 8. Verify NodeOrdering structure
-    // Should have all 31 nodes: 18 things + 2 tags + 3 processes + 8 process steps
+    // Should have all 31 nodes: 18 things + 2 tags + 3 processes + 8 process
+    // steps
     assert_eq!(31, diagram.node_ordering.len());
 
     // Verify map ordering: tags first, then process steps, then processes, then
@@ -940,7 +944,8 @@ fn test_tailwind_classes_shade_resolution() {
 
     // t_aws_iam has type_thing_default (shade_light) and type_service
     // type_service only specifies stroke_style, so color comes from
-    // type_thing_default which is slate. shade_light has fill_shade_normal: "300"
+    // type_thing_default which is slate. shade_light has fill_shade_normal:
+    // "300"
     let t_aws_iam_id = id!("t_aws_iam");
     let t_aws_iam_classes =
         String::from("\n") + diagram.tailwind_classes.get(&t_aws_iam_id).unwrap();
@@ -1018,8 +1023,8 @@ fn test_tailwind_classes_thing_peer_classes() {
         "t_localhost should NOT have peer class for proc_app_release_step_gh_actions_build. Got: {t_localhost_classes}"
     );
 
-    // t_github_user_repo should have peer classes for process steps that interact
-    // with edges involving t_github_user_repo
+    // t_github_user_repo should have peer classes for process steps that
+    // interact with edges involving t_github_user_repo
     let t_github_user_repo_id = id!("t_github_user_repo");
     let t_github_user_repo_classes = String::from("\n")
         + diagram
@@ -1052,14 +1057,15 @@ fn test_tailwind_classes_tag_peer_classes_for_included_things() {
     //
     // The tag_app_development overrides tag_defaults, so it should use
     // stroke_dashed_animated but NOT shade_pale (which would give fill shades)
-    // However, stroke_dashed_animated includes animate, so it should have animation
+    // However, stroke_dashed_animated includes animate, so it should have
+    // animation
 
     let t_localhost_id = id!("t_localhost");
     let t_localhost_classes =
         String::from("\n") + diagram.tailwind_classes.get(&t_localhost_id).unwrap();
 
-    // t_localhost is IN tag_app_development, so should have full peer classes with
-    // animation
+    // t_localhost is IN tag_app_development, so should have full peer classes
+    // with animation
     assert!(
         t_localhost_classes
             .contains("\npeer-[:focus-within]/tag_app_development:animate-[stroke-dashoffset-move_2s_linear_infinite]"),
@@ -1102,7 +1108,8 @@ fn test_tailwind_classes_tag_peer_classes_for_excluded_things() {
     //   tag_app_development.node_excluded_defaults: opacity: "50"
     //
     // So t_aws should have:
-    //   - peer-[:focus-within]/tag_app_development:opacity-50 (specific override)
+    //   - peer-[:focus-within]/tag_app_development:opacity-50 (specific
+    //     override)
     //   - peer-[:focus-within]/tag_deployment:opacity-75 (from tag_defaults)
 
     let t_aws_id = id!("t_aws");
@@ -1138,7 +1145,8 @@ fn test_tailwind_classes_tag_peer_classes_tag_specific_override() {
 
     // t_github_user_repo is in BOTH tag_app_development and tag_deployment
     // For tag_app_development:
-    //   - tag_app_development.node_defaults overrides tag_defaults.node_defaults
+    //   - tag_app_development.node_defaults overrides
+    //     tag_defaults.node_defaults
     //   - Should have stroke_dashed_animated but not shade_pale
     // For tag_deployment:
     //   - No tag_deployment.node_defaults, so uses tag_defaults.node_defaults
@@ -1163,8 +1171,8 @@ fn test_tailwind_classes_tag_peer_classes_tag_specific_override() {
         "t_github_user_repo should have animation for tag_deployment. Got: {t_github_user_repo_classes}"
     );
 
-    // Both should have fill classes since t_github_user_repo is included in both
-    // tags (uses slate as its shape_color from defaults)
+    // Both should have fill classes since t_github_user_repo is included in
+    // both tags (uses slate as its shape_color from defaults)
     assert!(
         t_github_user_repo_classes
             .contains("\npeer-[:focus-within]/tag_app_development:[&>.wrapper]:fill-[var(--tw-slate-"),

@@ -38,7 +38,8 @@ impl LspServerAsync for DispositionLspServer {
         let (main_loop_output, server_output) = byte_pipe();
         self.server_input = Some(server_input);
 
-        // Drive the language server `MainLoop` to completion on the main thread.
+        // Drive the language server `MainLoop` to completion on the main
+        // thread.
         spawn(async move {
             let _ = disposition_lsp::server_run(main_loop_input, main_loop_output).await;
         });

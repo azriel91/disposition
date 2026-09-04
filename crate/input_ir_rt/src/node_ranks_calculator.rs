@@ -367,7 +367,8 @@ impl NodeRanksCalculator {
             return vec![0; node_count];
         }
 
-        // === Rank the contracted SCC DAG (longest path), map back to nodes === //
+        // === Rank the contracted SCC DAG (longest path), map back to nodes ===
+        // //
         let scc_dag = Self::scc_dag_build(adjacency, &scc_ids, scc_count);
         let scc_ranks =
             Self::scc_dag_ranks_compute(&scc_dag.adjacency, &scc_dag.in_degree, scc_count);

@@ -271,8 +271,8 @@ impl IrToTaffyBuilder<'_> {
             ),
         );
 
-        // === Build edge_description_container nodes for top-level described edges ===
-        // //
+        // === Build edge_description_container nodes for top-level described
+        // edges === //
         //
         // For each described edge at the top level (LCA = root), we create a
         // container node interleaved between rank containers, plus a leaf node
@@ -470,7 +470,8 @@ impl IrToTaffyBuilder<'_> {
 
         // Compute highlighted text spans and image spans for diagram nodes
         // after layout is complete. All node text is built via the markdown
-        // content path, so every node's spans are produced by `MdSpansComputer`.
+        // content path, so every node's spans are produced by
+        // `MdSpansComputer`.
         let (mut entity_highlighted_spans, mut entity_image_spans) = MdSpansComputer::compute(
             &taffy_tree,
             &node_id_to_taffy,

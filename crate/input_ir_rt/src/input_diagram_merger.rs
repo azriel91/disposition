@@ -152,8 +152,8 @@ impl InputDiagramMerger {
         base: ThingHierarchy<'static>,
         overlay: &ThingHierarchy<'id>,
     ) -> ThingHierarchy<'id> {
-        // For thing_hierarchy, overlay completely replaces base for matching top-level
-        // keys.
+        // For thing_hierarchy, overlay completely replaces base for matching
+        // top-level keys.
         //
         // Base keys not in overlay are preserved
         let mut result = base;

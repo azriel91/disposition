@@ -151,8 +151,9 @@ impl TaffyDiagramNodeBuilder {
                     .get(node_id)
                     .and_then(|entity_types| entity_types.first())
                 else {
-                    // Skip nodes without an entity type -- probably something extra in the
-                    // hierarchy without a node name.
+                    // Skip nodes without an entity type -- probably something
+                    // extra in the hierarchy without a node
+                    // name.
                     return entity_type_to_node_rank_to_taffy_node_ids;
                 };
 
@@ -226,8 +227,9 @@ impl TaffyDiagramNodeBuilder {
                     .get(node_id)
                     .and_then(|entity_types| entity_types.first())
                 else {
-                    // Skip nodes without an entity type -- probably something extra in the
-                    // hierarchy without a node name.
+                    // Skip nodes without an entity type -- probably something
+                    // extra in the hierarchy without a node
+                    // name.
                     return rank_to_taffy_ids;
                 };
 
@@ -249,9 +251,9 @@ impl TaffyDiagramNodeBuilder {
                 let ir_node_id = NodeId::from(node_id.clone());
 
                 // Process steps are ordered by their process step rank (derived
-                // from process step dependencies), with declaration order as the
-                // tiebreaker within a rank. All other nodes use the
-                // hierarchy-aware node ranks.
+                // from process step dependencies), with declaration order as
+                // the tiebreaker within a rank. All other nodes
+                // use the hierarchy-aware node ranks.
                 let rank = if matches!(entity_type, EntityType::ProcessStepDefault) {
                     ctx.process_step_ranks
                         .get(&ir_node_id)
@@ -371,9 +373,9 @@ impl TaffyDiagramNodeBuilder {
         let mut nested_edge_taffy_nodes = NestedEdgeTaffyNodes::new();
 
         // Processes with a git-graph layout lay their step circles out in lanes
-        // instead of rank containers. Connectors between steps are drawn later by
-        // `ProcessStepGraphEdgesBuilder`, so no edge spacers / descriptions are
-        // produced here.
+        // instead of rank containers. Connectors between steps are drawn later
+        // by `ProcessStepGraphEdgesBuilder`, so no edge spacers /
+        // descriptions are produced here.
         if matches!(entity_type, EntityType::ProcessDefault)
             && let Some(process_step_graph) = ctx.process_step_graphs.get(&ir_node_id)
         {
@@ -398,10 +400,11 @@ impl TaffyDiagramNodeBuilder {
         let taffy_text_node_id =
             Self::text_leaf_build(ctx, state, node_id, &ir_node_id, text_style);
 
-        // For described nodes, add one "text-content spacer" per cross-container
-        // edge that traverses this node, placed to the right of the text content
-        // in a `Row` wrapper. This gives those edges a waypoint at the text band
-        // so they route around the description rather than across it.
+        // For described nodes, add one "text-content spacer" per
+        // cross-container edge that traverses this node, placed to the
+        // right of the text content in a `Row` wrapper. This gives
+        // those edges a waypoint at the text band so they route around
+        // the description rather than across it.
         let TextContentSpacersBuilt {
             spacer_taffy_node_ids: text_content_spacer_ids,
             edge_spacer_taffy_nodes: text_content_spacer_taffy_nodes,
@@ -471,8 +474,8 @@ impl TaffyDiagramNodeBuilder {
         } = Self::build_child_nodes_by_rank(child_ctx, state);
         nested_edge_taffy_nodes.extend(child_nested_edge_taffy_nodes);
 
-        // Build the edge spacer + edge-description-container taffy nodes for the
-        // edges at this nesting level, inserting rank spacers into
+        // Build the edge spacer + edge-description-container taffy nodes for
+        // the edges at this nesting level, inserting rank spacers into
         // `rank_to_taffy_ids` and accumulating taffy nodes into
         // `nested_edge_taffy_nodes`.
         let position_to_container_ids = Self::child_edge_spacers_and_descriptions_build(
@@ -716,8 +719,8 @@ impl TaffyDiagramNodeBuilder {
             ),
         );
 
-        // === Build edge_description_container nodes for described edges at this
-        // === level === //
+        // === Build edge_description_container nodes for described edges at
+        // this === level === //
         let mut position_to_container_ids: BTreeMap<Option<NodeRank>, Vec<taffy::NodeId>> =
             BTreeMap::new();
         let mut same_rank_position_to_container_ids: BTreeMap<
@@ -968,7 +971,8 @@ impl TaffyDiagramNodeBuilder {
                 panic!("Expected to create circle leaf node for {step_id}. Error: {e}")
             });
 
-        // Fixed-width gutter holding the lane circle, so the text column aligns.
+        // Fixed-width gutter holding the lane circle, so the text column
+        // aligns.
         let gutter_width = lane_count as f32 * LANE_WIDTH;
         let lane_gutter_node_id = state
             .taffy_tree

@@ -92,8 +92,9 @@ pub fn TextPage(input_diagram: Signal<InputDiagram<'static>>) -> Element {
     let mut parse_error: Signal<Option<String>> = use_signal(|| None);
 
     // Flag: when `true`, the most recent `input_diagram` change was caused by
-    // *this* component's text -> diagram effect. The `use_memo` below checks the
-    // flag and skips re-serialization when the change originated locally.
+    // *this* component's text -> diagram effect. The `use_memo` below checks
+    // the flag and skips re-serialization when the change originated
+    // locally.
     let mut self_update: Signal<bool> = use_signal(|| false);
 
     // === Theme === //
@@ -138,9 +139,10 @@ pub fn TextPage(input_diagram: Signal<InputDiagram<'static>>) -> Element {
     // editor tab modified it, or the URL round-trips the state), re-serialize
     // into the text buffer -- but only when:
     //
-    // 1. The change did NOT originate from this component (`self_update` is false).
-    // 2. The text buffer currently parses (no parse error), so we don't stomp over
-    //    the user's in-progress edits.
+    // 1. The change did NOT originate from this component (`self_update` is
+    //    false).
+    // 2. The text buffer currently parses (no parse error), so we don't stomp
+    //    over the user's in-progress edits.
     use_memo(move || {
         let d = input_diagram.read();
 

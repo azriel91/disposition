@@ -347,16 +347,16 @@ impl EdgePathBuilderPass2Ortho {
 
         // Two cases warrant a straight line:
         //
-        // 1. `dot_p > 0.999`: the displacement is nearly collinear with the departure
-        //    direction (same direction, small angular difference).
+        // 1. `dot_p > 0.999`: the displacement is nearly collinear with the
+        //    departure direction (same direction, small angular difference).
         //
         // 2. `is_same_axis`: both waypoints lie on the same routing axis -- no
-        //    perpendicular component (same x for a vertical departure, same y for a
-        //    horizontal departure). Such segments are always straight lines regardless
-        //    of whether dot_p is positive or negative (e.g. the return leg from a
-        //    protrusion tip back to the node contact point travels against the
-        //    face-outward direction, giving dot_p ≈ -1, yet still requires a straight
-        //    line).
+        //    perpendicular component (same x for a vertical departure, same y
+        //    for a horizontal departure). Such segments are always straight
+        //    lines regardless of whether dot_p is positive or negative (e.g.
+        //    the return leg from a protrusion tip back to the node contact
+        //    point travels against the face-outward direction, giving dot_p ≈
+        //    -1, yet still requires a straight line).
         //
         // The previous check `dot_p.abs() > 0.999` incorrectly treated
         // nearly anti-collinear displacements with a non-zero
@@ -442,7 +442,8 @@ impl EdgePathBuilderPass2Ortho {
                     // p departs upward; bend must be above p (bend_y < py).
                     if py > qy {
                         // Typical: q is above p on screen (qy < py in SVG).
-                        // Midpoint is inside the gap -- both legs travel upward.
+                        // Midpoint is inside the gap -- both legs travel
+                        // upward.
                         (py + qy) / 2.0
                     } else {
                         // Unusual: q is at or below p on screen.

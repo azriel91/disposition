@@ -176,22 +176,25 @@ impl MdBlocksParser {
         let mut list_stack: Vec<ListLevel> = Vec::new();
         // Monotonic id assigned to each list instance, for marker alignment.
         let mut next_list_id: u32 = 0;
-        // The list-item metadata to attach to the next block that receives text.
-        // Set when an item starts; cleared once a non-empty block has claimed it
-        // (so loose-list items, whose text arrives in a nested paragraph, still
-        // get their marker, while later paragraphs in the same item do not).
+        // The list-item metadata to attach to the next block that receives
+        // text. Set when an item starts; cleared once a non-empty block
+        // has claimed it (so loose-list items, whose text arrives in a
+        // nested paragraph, still get their marker, while later
+        // paragraphs in the same item do not).
         let mut pending_list_item: Option<MdListItem> = None;
-        // Whether the next emitted token should be preceded by a space. Set when
-        // a text run has trailing whitespace, or on a soft break; consumed (and
-        // reset) when a token is emitted. Reset to `false` at each block start.
+        // Whether the next emitted token should be preceded by a space. Set
+        // when a text run has trailing whitespace, or on a soft break;
+        // consumed (and reset) when a token is emitted. Reset to
+        // `false` at each block start.
         let mut space_pending = false;
-        // Whether the parser is currently inside a fenced / indented code block.
-        // While set, `Event::Text` is accumulated verbatim into
+        // Whether the parser is currently inside a fenced / indented code
+        // block. While set, `Event::Text` is accumulated verbatim into
         // `code_block_text` instead of being split into words.
         let mut in_code_block = false;
         let mut code_block_text = String::new();
-        // Current blockquote (`>`) nesting depth; recorded on each block created
-        // while it is non-zero so the layout builder can wrap blockquote runs.
+        // Current blockquote (`>`) nesting depth; recorded on each block
+        // created while it is non-zero so the layout builder can wrap
+        // blockquote runs.
         let mut blockquote_depth: u8 = 0;
 
         // `into_offset_iter` gives each event's source byte range, used to read
@@ -202,7 +205,8 @@ impl MdBlocksParser {
                     Self::block_flush(&mut current_block, &mut blocks, &mut pending_list_item);
                     space_pending = false;
                     let heading_level = Self::heading_level_from(level);
-                    // Prepare the heading prefix (e.g., "# " for H1, "## " for H2)
+                    // Prepare the heading prefix (e.g., "# " for H1, "## " for
+                    // H2)
                     let prefix_count = match level {
                         pulldown_cmark::HeadingLevel::H1 => 1,
                         pulldown_cmark::HeadingLevel::H2 => 2,
@@ -238,8 +242,9 @@ impl MdBlocksParser {
                     Self::block_flush(&mut current_block, &mut blocks, &mut pending_list_item);
                 }
                 Event::Start(Tag::List(first_item_number)) => {
-                    // Flush the parent list item's text (if any) before descending
-                    // into the nested list, otherwise it would be clobbered when
+                    // Flush the parent list item's text (if any) before
+                    // descending into the nested list,
+                    // otherwise it would be clobbered when
                     // the first nested item creates its own block.
                     Self::block_flush(&mut current_block, &mut blocks, &mut pending_list_item);
                     let kind = if let Some(start_number) = first_item_number {
@@ -314,7 +319,8 @@ impl MdBlocksParser {
                     // while preserving interior blank lines and indentation.
                     let lines = code_block_text.lines().map(String::from).collect();
                     // The containing list (if any) has not been popped yet, so
-                    // the current stack depth is the code block's nesting depth.
+                    // the current stack depth is the code block's nesting
+                    // depth.
                     let list_depth = Self::list_depth_current(&list_stack);
                     current_block = Some(MdBlock {
                         heading_level: None,
@@ -364,8 +370,9 @@ impl MdBlocksParser {
                         link_dest: style_stack.link_dest.clone(),
                     };
                     if let Some(block) = current_block.as_mut() {
-                        // Prepend the heading prefix if pending. List markers are
-                        // inserted later by `list_markers_apply`.
+                        // Prepend the heading prefix if pending. List markers
+                        // are inserted later by
+                        // `list_markers_apply`.
                         let code_text = if let Some(prefix) = heading_prefix_pending.take() {
                             format!("{}{}", prefix, text)
                         } else {
@@ -373,8 +380,9 @@ impl MdBlocksParser {
                         };
                         Self::word_push(block, code_text, md_style, space_pending);
                     }
-                    // A space after the code span comes from the following text's
-                    // leading whitespace, not from the code token itself.
+                    // A space after the code span comes from the following
+                    // text's leading whitespace, not from
+                    // the code token itself.
                     space_pending = false;
                 }
                 Event::Text(text) => {
@@ -396,27 +404,32 @@ impl MdBlocksParser {
                             heading_level,
                             link_dest: style_stack.link_dest.clone(),
                         };
-                        // Whether the text begins / ends with whitespace governs
-                        // whether the first emitted word is glued to the previous
-                        // token and whether a space is pending for the next one.
+                        // Whether the text begins / ends with whitespace
+                        // governs whether the first
+                        // emitted word is glued to the previous
+                        // token and whether a space is pending for the next
+                        // one.
                         let leading_ws = text.starts_with(|c: char| c.is_ascii_whitespace());
                         let trailing_ws = text.ends_with(|c: char| c.is_ascii_whitespace());
                         let words: Vec<&str> = text.split_ascii_whitespace().collect();
                         if words.is_empty() {
-                            // Whitespace-only text: remember a pending space (and
-                            // keep any heading prefix pending) for the next token.
+                            // Whitespace-only text: remember a pending space
+                            // (and keep any heading
+                            // prefix pending) for the next token.
                             space_pending = true;
                         } else if let Some(block) = current_block.as_mut() {
                             for (idx, word) in words.iter().enumerate() {
                                 // Only the first word can inherit leading
-                                // whitespace / a pending space; later words in the
+                                // whitespace / a pending space; later words in
+                                // the
                                 // same run are always space-separated.
                                 let has_space_before = if idx == 0 {
                                     space_pending || leading_ws
                                 } else {
                                     true
                                 };
-                                // Prepend the heading prefix to the first word if
+                                // Prepend the heading prefix to the first word
+                                // if
                                 // pending. List markers are inserted later by
                                 // `list_markers_apply`.
                                 let word_text = if idx == 0 {
@@ -469,8 +482,9 @@ impl MdBlocksParser {
                     space_pending = false;
                 }
                 Event::SoftBreak => {
-                    // A soft break (a source newline within a paragraph) renders
-                    // as a single space between the surrounding words.
+                    // A soft break (a source newline within a paragraph)
+                    // renders as a single space between the
+                    // surrounding words.
                     space_pending = true;
                 }
                 _ => {}
@@ -801,8 +815,8 @@ mod tests {
 
     #[test]
     fn nested_unordered_list_keeps_parent_item_bullet_and_depth() {
-        // The top level uses `*`; the nested level uses `-`. Each marker is kept
-        // as entered, and it is the first token of the item block.
+        // The top level uses `*`; the nested level uses `-`. Each marker is
+        // kept as entered, and it is the first token of the item block.
         let markdown = "\
 * unordered item 1
 * unordered item 2
@@ -885,9 +899,10 @@ mod tests {
     #[test]
     fn deeply_nested_ordered_list_uses_roman_marker_cores() {
         // Depth 2 ordered items render as lowercase roman numerals. The marker
-        // text carries no padding spaces -- right-alignment is applied at layout
-        // time via `align_cols` (the widest core here is `viii`, 4 chars, so
-        // `align_cols` is `Some(5)` once the trailing `.` is counted).
+        // text carries no padding spaces -- right-alignment is applied at
+        // layout time via `align_cols` (the widest core here is `viii`,
+        // 4 chars, so `align_cols` is `Some(5)` once the trailing `.`
+        // is counted).
         let markdown = "\
 1. one
 

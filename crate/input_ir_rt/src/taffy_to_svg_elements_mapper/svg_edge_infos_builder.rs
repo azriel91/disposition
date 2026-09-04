@@ -105,9 +105,10 @@ impl SvgEdgeInfosBuilder {
         let interaction_edge_halo_outline_opacity_base =
             f64::from(interaction_edge_halo.outline_opacity);
 
-        // Build a reverse map: entity (edge group) ID -> list of process step NodeIds.
-        // This allows efficient lookup of which process steps reference a given edge
-        // group when `OnProcessStepFocus` is selected.
+        // Build a reverse map: entity (edge group) ID -> list of process step
+        // NodeIds. This allows efficient lookup of which process steps
+        // reference a given edge group when `OnProcessStepFocus` is
+        // selected.
         let entity_to_process_steps: Map<&Id<'id>, Vec<&NodeId<'id>>> = process_step_entities
             .iter()
             .fold(Map::new(), |mut acc, (process_step_node_id, entity_ids)| {
@@ -117,29 +118,33 @@ impl SvgEdgeInfosBuilder {
                 acc
             });
 
-        // The keyframe percentages of an edge's animation should be proportional to the
-        // length of the edge within the total length of all edges in its edge group.
+        // The keyframe percentages of an edge's animation should be
+        // proportional to the length of the edge within the total
+        // length of all edges in its edge group.
         //
-        // So we need to precompute the total length of all edges in each edge group,
-        // and pass that in when computing the keyframe percentages.
+        // So we need to precompute the total length of all edges in each edge
+        // group, and pass that in when computing the keyframe
+        // percentages.
         //
-        // If we only computed the edge's keyframe percentages based on its index within
-        // the edge group, the line would be animated faster because it would travel a
-        // larger distance in the same amount of time, whereas it is easier to
-        // understand if we got each edge to be animated at the same speed (which means
+        // If we only computed the edge's keyframe percentages based on its
+        // index within the edge group, the line would be animated
+        // faster because it would travel a larger distance in the same
+        // amount of time, whereas it is easier to understand if we got
+        // each edge to be animated at the same speed (which means
         // increasing the amount of time for that edge's animation).
         //
         // Algorithm:
         //
-        // 1. Compute the total length of all edges in each edge group using the edge's
-        //    `bounding_box` as an approximation, then sum them.
+        // 1. Compute the total length of all edges in each edge group using the
+        //    edge's `bounding_box` as an approximation, then sum them.
         // 2. The `total_animation_time` should be a constant `seconds_per_px *
         //    total_length`.
-        // 3. The `start_pct` ("request start") will be `preceding_edge_lengths_sum /
-        //    total_length`.
-        // 4. The `end_pct` ("request end") will be `(preceding_edge_lengths_sum +
-        //    current_edge_length) / total_length`.
-        // 5. The `duration` for each edge's animation will be the `total_animation_time
+        // 3. The `start_pct` ("request start") will be
+        //    `preceding_edge_lengths_sum / total_length`.
+        // 4. The `end_pct` ("request end") will be `(preceding_edge_lengths_sum
+        //    + current_edge_length) / total_length`.
+        // 5. The `duration` for each edge's animation will be the
+        //    `total_animation_time
         //    * (edge_length / total_length)`.
 
         // === Global Pass 1: collect metadata and register face contacts === //
@@ -201,8 +206,8 @@ impl SvgEdgeInfosBuilder {
 
         // Whether each group's effective edge curvature is direct (bypasses
         // spacers and protrusions). Direct groups are excluded from protrusion
-        // band sizing. Edge groups are exclusively one kind, so the curvature is
-        // selected once per group from the group's edges.
+        // band sizing. Edge groups are exclusively one kind, so the curvature
+        // is selected once per group from the group's edges.
         let group_is_direct: Vec<bool> = all_pass1_groups
             .iter()
             .map(|edge_group_pass1| {
@@ -252,7 +257,8 @@ impl SvgEdgeInfosBuilder {
             edge_route_reversals,
         );
 
-        // === Global Pass 2: rebuild paths with offsets, emit SvgEdgeInfos === //
+        // === Global Pass 2: rebuild paths with offsets, emit SvgEdgeInfos ===
+        // //
 
         let mut svg_edge_infos = Vec::new();
 
@@ -269,8 +275,9 @@ impl SvgEdgeInfosBuilder {
             let ortho_protrusions = &ortho_protrusions_all[group_index];
 
             // Dependency and interaction edges can be drawn with independent
-            // curvatures. Edge groups are exclusively one kind, so the curvature
-            // is selected once per group from the group's edges.
+            // curvatures. Edge groups are exclusively one kind, so the
+            // curvature is selected once per group from the group's
+            // edges.
             let is_interaction_group = pass1_infos.iter().any(|pass1_info| {
                 entity_types
                     .get(AsRef::<Id<'_>>::as_ref(&pass1_info.edge_id))
@@ -305,10 +312,11 @@ impl SvgEdgeInfosBuilder {
             );
 
             // Total `travel` distance animated by the whole group: each edge
-            // animates its `stroke-dashoffset` across `visible_segments_length +
-            // trailing_gap` pixels, where `trailing_gap = max(path_length,
-            // visible_segments_length)`. Summing these keeps every edge at a
-            // constant pixel speed and makes the windows tile the cycle exactly.
+            // animates its `stroke-dashoffset` across `visible_segments_length
+            // + trailing_gap` pixels, where `trailing_gap =
+            // max(path_length, visible_segments_length)`. Summing
+            // these keeps every edge at a constant pixel speed and
+            // makes the windows tile the cycle exactly.
             let edge_group_travel_total = edge_path_infos
                 .iter()
                 .map(|edge_path_info| {
@@ -645,13 +653,14 @@ impl SvgEdgeInfosBuilder {
             // process step nodes always use normal face selection regardless of
             // rank.
             //
-            // Use LCA-level ranks so that cross-container edges (e.g. a top-level
-            // node connecting to a nested node) are not incorrectly classified as
-            // cycle edges. A simple local-context comparison can give false
-            // positives: both endpoints might have rank 0 in their respective
-            // parent containers while sitting at visually different positions in
-            // the diagram (because their containers have different root-level
-            // ranks).
+            // Use LCA-level ranks so that cross-container edges (e.g. a
+            // top-level node connecting to a nested node) are not
+            // incorrectly classified as cycle edges. A simple
+            // local-context comparison can give false positives:
+            // both endpoints might have rank 0 in their respective
+            // parent containers while sitting at visually different positions
+            // in the diagram (because their containers have
+            // different root-level ranks).
             let (rank_from, rank_to) = Self::nodes_lca_ranks_compute(
                 &edge.from,
                 &edge.to,
@@ -681,7 +690,8 @@ impl SvgEdgeInfosBuilder {
                     node_nesting_infos,
                 );
 
-            // Build the path with zero offsets to determine natural coordinates.
+            // Build the path with zero offsets to determine natural
+            // coordinates.
             let path = EdgePathBuilderPass1::build(rank_dir, from_info, to_info, edge_type);
 
             // Step 4.4 (Option B): Use pre-layout face assignments from
@@ -962,7 +972,8 @@ impl SvgEdgeInfosBuilder {
             // interaction contacts each fan symmetrically around the face
             // midpoint. Entries are ordered `[dependencies.., interactions..]`,
             // so an entry's within-kind index is its slot index for
-            // dependencies, or `slot_index - dependency_count` for interactions.
+            // dependencies, or `slot_index - dependency_count` for
+            // interactions.
             //
             // No direction-based negation is needed: sibling nodes are
             // inserted in reversed order for reversed rank directions (see
@@ -979,7 +990,8 @@ impl SvgEdgeInfosBuilder {
             // to the per-kind slot arithmetic, nudged clear of any real
             // label span from either kind on this face. Also record whether
             // each fallback offset was actually moved by that clearing step
-            // (`was_label_cleared`), so `face_offsets_label_cleared_collisions_separate`
+            // (`was_label_cleared`), so
+            // `face_offsets_label_cleared_collisions_separate`
             // below can re-separate entries that independently converged on
             // the same or a nearby label-span boundary.
             let mut offsets: Vec<f32> = Vec::with_capacity(face_contact_entries.len());
@@ -1478,8 +1490,8 @@ impl SvgEdgeInfosBuilder {
             .fold(f32::INFINITY, f32::min);
         let gap = EdgeFaceContactTracker::gap_calculate(contact_count, min_face_length);
 
-        // Order deterministically: closer-ranked edges innermost, then by stable
-        // edge identity.
+        // Order deterministically: closer-ranked edges innermost, then by
+        // stable edge identity.
         let mut ordered_records: Vec<&FaceContactCollisionRecord<'id>> = component.to_vec();
         ordered_records.sort_by(|record_a, record_b| {
             record_a
@@ -1540,10 +1552,10 @@ impl SvgEdgeInfosBuilder {
             // from-endpoint contact the other endpoint is the `to` node; for a
             // to-endpoint contact it is the `from` node. Using the other
             // endpoint matters when several edges enter the *same* target face:
-            // their `to` coordinate is identical, so ordering by it collapses to
-            // input order and produces crossings. Ordering by the `from`
-            // coordinate instead fans the contacts in the spatial order of
-            // their sources.
+            // their `to` coordinate is identical, so ordering by it collapses
+            // to input order and produces crossings. Ordering by
+            // the `from` coordinate instead fans the contacts in
+            // the spatial order of their sources.
             Self::face_entry_approach_coord(face, entry_a)
                 .partial_cmp(&Self::face_entry_approach_coord(face, entry_b))
                 .unwrap_or(std::cmp::Ordering::Equal)
@@ -1717,8 +1729,8 @@ impl SvgEdgeInfosBuilder {
         // Fill `preceding_travel` as the running sum of each preceding edge's
         // `travel` distance. An edge's `travel` is the `stroke-dashoffset` span
         // it animates across: `visible_segments_length + trailing_gap`, where
-        // `trailing_gap = max(path_length, visible_segments_length)`. Sizing the
-        // keyframe windows by `travel` (rather than the constant
+        // `trailing_gap = max(path_length, visible_segments_length)`. Sizing
+        // the keyframe windows by `travel` (rather than the constant
         // `visible_segments_length`) keeps every edge moving at the same pixel
         // speed.
         let mut preceding_travel = 0.0;
@@ -1855,7 +1867,8 @@ impl SvgEdgeInfosBuilder {
             .take_while(|(a, b)| a == b)
             .count();
 
-        // Contained edge: one chain is a prefix of the other -- no divergent ancestors.
+        // Contained edge: one chain is a prefix of the other -- no divergent
+        // ancestors.
         if lca_depth >= chain_from.len() || lca_depth >= chain_to.len() {
             return false;
         }
@@ -2273,8 +2286,8 @@ impl SvgEdgeInfosBuilder {
 
         for &transit in transits {
             // Constrain the contact to the from-node's side of this transit, so
-            // the approach neither crosses nor touches it. If the from-node sits
-            // on the transit, it cannot be cleared -- skip.
+            // the approach neither crosses nor touches it. If the from-node
+            // sits on the transit, it cannot be cleared -- skip.
             if from_cross < transit - 1e-3 {
                 upper = upper.min(transit - gap);
             } else if from_cross > transit + 1e-3 {

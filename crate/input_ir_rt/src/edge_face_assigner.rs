@@ -133,7 +133,8 @@ impl EdgeFaceAssigner {
         // Compute LCA info; returns None for contained edges.
         let Some(lca_info) = Self::lca_info_compute(&edge.from, &edge.to, node_nesting_infos)
         else {
-            // Case 2: Contained edge -- assign faces based on hierarchy direction.
+            // Case 2: Contained edge -- assign faces based on hierarchy
+            // direction.
             return Self::contained_edge_face_assignment(
                 &edge.from,
                 &edge.to,
@@ -199,7 +200,8 @@ impl EdgeFaceAssigner {
         let divergent_from = chain_from[lca_depth].clone();
         let divergent_to = chain_to[lca_depth].clone();
 
-        // Degenerate self-loop at LCA level (should not occur for distinct nodes).
+        // Degenerate self-loop at LCA level (should not occur for distinct
+        // nodes).
         if divergent_from == divergent_to {
             return None;
         }
@@ -520,7 +522,8 @@ impl EdgeFaceAssigner {
             .count();
 
         let (from_face, to_face) = if lca_depth >= chain_from.len() {
-            // `from` is an ancestor of `to` (downward edge) -- use forward faces.
+            // `from` is an ancestor of `to` (downward edge) -- use forward
+            // faces.
             Self::forward_faces(rank_dir)
         } else {
             // `to` is an ancestor of `from` (upward edge) -- use reverse faces.

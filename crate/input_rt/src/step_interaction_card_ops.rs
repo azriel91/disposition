@@ -178,7 +178,8 @@ impl StepInteractionCardOps {
             None => return,
         };
 
-        // Pick the first edge group id from thing_interactions as a placeholder.
+        // Pick the first edge group id from thing_interactions as a
+        // placeholder.
         let placeholder = input_diagram
             .thing_interactions
             .keys()

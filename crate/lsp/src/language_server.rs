@@ -121,7 +121,8 @@ impl LanguageServer for DispositionLanguageServer {
     }
 
     fn did_change(&mut self, params: DidChangeTextDocumentParams) -> Self::NotifyResult {
-        // Full synchronization: the last change carries the entire document text.
+        // Full synchronization: the last change carries the entire document
+        // text.
         if let Some(change) = params.content_changes.into_iter().next_back() {
             self.documents.insert(params.text_document.uri, change.text);
         }

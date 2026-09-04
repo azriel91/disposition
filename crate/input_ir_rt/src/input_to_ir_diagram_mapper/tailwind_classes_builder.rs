@@ -104,14 +104,15 @@ impl TailwindClassesBuilder {
     ) -> TailwindClassesBuildResult<'id> {
         let mut css_theme_vars = CssThemeVars::new(theme_default.dark_mode_config.selector);
 
-        // Build a map of process step ID to (process ID, edge IDs they interact with)
+        // Build a map of process step ID to (process ID, edge IDs they interact
+        // with)
         let step_interactions = Self::build_step_interactions_map(processes);
 
         // Build a map of edge group ID to process steps that interact with it
         let edge_group_to_steps = Self::build_edge_group_to_steps_map(processes);
 
-        // Build a map of thing ID to process steps that interact with edges involving
-        // that thing
+        // Build a map of thing ID to process steps that interact with edges
+        // involving that thing
         let thing_to_interaction_steps =
             Self::build_thing_to_interaction_steps_map(edge_groups, &step_interactions);
 
@@ -1134,7 +1135,8 @@ impl TailwindClassesBuilder {
     ) {
         if let Some(interaction_steps) = thing_to_interaction_steps.get(node_id) {
             interaction_steps.iter().for_each(|step_id| {
-                // Build a state from the thing's current colors + process_step_selected_styles
+                // Build a state from the thing's current colors +
+                // process_step_selected_styles
                 let mut step_selected_state = TailwindClassState {
                     entity_type: tailwind_class_state.entity_type.clone(),
                     ..Default::default()
@@ -1259,7 +1261,8 @@ impl TailwindClassesBuilder {
         // to each individual edge's classes string.
         let mut peer_classes = String::new();
         interaction_process_step_ids.iter().for_each(|step_id| {
-            // Build a state from the thing's current colors + process_step_selected_styles
+            // Build a state from the thing's current colors +
+            // process_step_selected_styles
             let mut step_selected_state = TailwindClassState {
                 entity_type: tailwind_class_state.entity_type.clone(),
                 ..Default::default()
@@ -1630,7 +1633,8 @@ impl TailwindClassesBuilder {
     ) where
         'partials: 'tw_state,
     {
-        // First, check style_aliases_applied (lower priority within this partials)
+        // First, check style_aliases_applied (lower priority within this
+        // partials)
         partials
             .style_aliases_applied()
             .iter()

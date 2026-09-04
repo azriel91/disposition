@@ -167,7 +167,8 @@ impl SvgNodeInfoBuilder {
             NodeShape::Circle(circle_shape) => {
                 let radius = circle_shape.radius();
 
-                // Look up the taffy node IDs for this node to find the circle taffy node
+                // Look up the taffy node IDs for this node to find the circle
+                // taffy node
                 let AbsoluteCoordinates {
                     x: circle_abs_x,
                     y: circle_abs_y,

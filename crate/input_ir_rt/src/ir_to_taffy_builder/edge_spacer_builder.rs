@@ -380,23 +380,26 @@ impl EdgeSpacerBuilder {
             };
         }
 
-        // The description label always sits at the **top** (min main-axis) of the
-        // container -- the node wrapper is a flex column with the label above its
-        // rank containers, regardless of `RankDir`. An edge crosses the label only
-        // when its in-container leg runs through that top band, i.e. when the
-        // *external* endpoint lies on the top side of the container:
+        // The description label always sits at the **top** (min main-axis) of
+        // the container -- the node wrapper is a flex column with the
+        // label above its rank containers, regardless of `RankDir`. An
+        // edge crosses the label only when its in-container leg runs
+        // through that top band, i.e. when the *external* endpoint lies
+        // on the top side of the container:
         //
         // * `TopToBottom`: top = lowest rank, so the external endpoint is the
         //   lower-rank `from` and the inside (label-crossing) endpoint is `to`.
-        // * `BottomToTop`: ranks are reversed, top = highest rank, so the external
-        //   endpoint is the higher-rank `to` and the inside endpoint is `from`.
+        // * `BottomToTop`: ranks are reversed, top = highest rank, so the
+        //   external endpoint is the higher-rank `to` and the inside endpoint
+        //   is `from`.
         //
-        // Both vertical directions therefore need a text-content spacer (built for
-        // the appropriate inside endpoint below). For the horizontal directions
-        // (`LeftToRight` / `RightToLeft`) the label is a side strip and edges enter
-        // at the rank level -- past the label, not through it -- so the rank
-        // spacers already keep them clear and a text-content spacer would only
-        // misroute the path. Skip those.
+        // Both vertical directions therefore need a text-content spacer (built
+        // for the appropriate inside endpoint below). For the
+        // horizontal directions (`LeftToRight` / `RightToLeft`) the
+        // label is a side strip and edges enter at the rank level --
+        // past the label, not through it -- so the rank spacers already
+        // keep them clear and a text-content spacer would only misroute
+        // the path. Skip those.
         if !matches!(
             ctx.render_options.rank_dir,
             RankDir::TopToBottom | RankDir::BottomToTop
@@ -472,20 +475,22 @@ impl EdgeSpacerBuilder {
                     return;
                 }
 
-                // The text spacer is only needed for the endpoint nested strictly
-                // inside this container whose leg runs through the top label band
-                // (see the `RankDir` reasoning in the early-return above):
+                // The text spacer is only needed for the endpoint nested
+                // strictly inside this container whose leg runs
+                // through the top label band (see the `RankDir`
+                // reasoning in the early-return above):
                 //
-                // * `TopToBottom`: the `to` endpoint -- the edge descends in from the top
-                //   (low-rank) side to reach a nested `to`.
-                // * `BottomToTop`: the `from` endpoint -- the edge exits upward through the top
-                //   (high-rank) side from a nested `from`.
+                // * `TopToBottom`: the `to` endpoint -- the edge descends in
+                //   from the top (low-rank) side to reach a nested `to`.
+                // * `BottomToTop`: the `from` endpoint -- the edge exits upward
+                //   through the top (high-rank) side from a nested `from`.
                 //
-                // The opposite endpoint enters/exits via the bottom (rank-level)
-                // face without passing the label, so it needs no text spacer. (The
-                // container being the endpoint node itself is already excluded by
-                // the decider, since then the path stops at the node face and
-                // never enters.)
+                // The opposite endpoint enters/exits via the bottom
+                // (rank-level) face without passing the label,
+                // so it needs no text spacer. (The
+                // container being the endpoint node itself is already excluded
+                // by the decider, since then the path stops at
+                // the node face and never enters.)
                 let inside_node_id = match render_options.rank_dir {
                     RankDir::BottomToTop => &edge.from,
                     _ => &edge.to,
@@ -499,11 +504,13 @@ impl EdgeSpacerBuilder {
                 }
 
                 // Only edges that actually descend through the top label band
-                // need a text spacer. The label is crossed only by a *cross-rank*
-                // entry from the top side; a same-rank edge (e.g. a cyclic edge
+                // need a text spacer. The label is crossed only by a
+                // *cross-rank* entry from the top side; a
+                // same-rank edge (e.g. a cyclic edge
                 // between adjacent siblings at the same LCA rank) enters the
                 // container from the side, past the label, so adding a text
-                // spacer would loop it up to the label band and back. Skip those.
+                // spacer would loop it up to the label band and back. Skip
+                // those.
                 let crosses_ranks = node_nesting_infos
                     .get(&edge.from)
                     .zip(node_nesting_infos.get(&edge.to))
@@ -541,7 +548,8 @@ impl EdgeSpacerBuilder {
 
                 // Direct-curvature edges create a zero-length spacer (kept to
                 // preserve the row's x-layout) but never draw a staggered jog,
-                // so they do not count toward the margin that reserves jog room.
+                // so they do not count toward the margin that reserves jog
+                // room.
                 if edge_spacer_length > 0.0 {
                     jog_spacer_count += 1;
                 }
@@ -626,18 +634,19 @@ impl EdgeSpacerBuilder {
 
         let mut spacer_taffy_nodes = EdgeSpacerTaffyNodes::new();
 
-        // Only create spacers for siblings that are between the target child and
-        // the container face that the edge crosses to reach the LCA gap. The
-        // edge enters / exits this container on the side facing the *other*
-        // endpoint's divergent ancestor, so the blocking siblings are those on
-        // the gap side of the target child:
+        // Only create spacers for siblings that are between the target child
+        // and the container face that the edge crosses to reach the LCA
+        // gap. The edge enters / exits this container on the side
+        // facing the *other* endpoint's divergent ancestor, so the
+        // blocking siblings are those on the gap side of the target
+        // child:
         //
         // * gap on the high-rank side -> siblings ranked strictly above target
         // * gap on the low-rank side  -> siblings ranked strictly below target
         //
         // Siblings on the far side of the target (away from the gap) and
-        // siblings at the same rank (side-by-side in the same layout row) do not
-        // block the edge.
+        // siblings at the same rank (side-by-side in the same layout row) do
+        // not block the edge.
         let target_rank = node_ranks_nested
             .ranks_for(Some(container_node_id))
             .and_then(|r| {
@@ -646,10 +655,10 @@ impl EdgeSpacerBuilder {
             })
             .unwrap_or(NodeRank::new(0));
 
-        // Determine which side of the target child the LCA gap lies on, from the
-        // divergent ancestor ranks at the LCA level. The gap is on the side of
-        // this container's divergent ancestor that faces the other endpoint's
-        // divergent ancestor.
+        // Determine which side of the target child the LCA gap lies on, from
+        // the divergent ancestor ranks at the LCA level. The gap is on
+        // the side of this container's divergent ancestor that faces
+        // the other endpoint's divergent ancestor.
         let gap_on_high_side = match (
             node_nesting_infos.get(&edge.from),
             node_nesting_infos.get(&edge.to),
@@ -682,9 +691,10 @@ impl EdgeSpacerBuilder {
                     return;
                 }
 
-                // Only insert spacers for siblings on the gap side of the target
-                // rank. Siblings on the far side of the target, or at the same
-                // rank, are not blocking the edge path.
+                // Only insert spacers for siblings on the gap side of the
+                // target rank. Siblings on the far side of the
+                // target, or at the same rank, are not blocking
+                // the edge path.
                 let sibling_rank = node_ranks_nested
                     .ranks_for(Some(container_node_id))
                     .and_then(|r| r.get(sibling_id).copied())
@@ -1153,8 +1163,8 @@ impl EdgeSpacerBuilder {
         let nesting_info_from = node_nesting_infos.get(&edge.from)?;
         let nesting_info_to = node_nesting_infos.get(&edge.to)?;
 
-        // === Check that the edge's top-level ancestors match the target entity type
-        // === //
+        // === Check that the edge's top-level ancestors match the target entity
+        // type === //
         let lca_depth = LcaDepthCalculator::calculate(nesting_info_from, nesting_info_to);
         let divergent_from = nesting_info_from.ancestor_chain.get(lca_depth)?;
         let divergent_to = nesting_info_to.ancestor_chain.get(lca_depth)?;
@@ -1223,8 +1233,8 @@ impl EdgeSpacerBuilder {
 
         let mut spacer_taffy_nodes = EdgeSpacerTaffyNodes::new();
 
-        // Insert spacers at each intermediate rank exclusive of endpoints (low and high
-        // rank both exclusive).
+        // Insert spacers at each intermediate rank exclusive of endpoints (low
+        // and high rank both exclusive).
         let rank_low_plus_one = rank_low.value() + 1;
         (rank_low_plus_one..rank_high.value()).for_each(|rank_value| {
             let rank = NodeRank::new(rank_value);
