@@ -1,0 +1,46 @@
+# Edges from one node that turn past description boxes, before any router, so
+# each edge has to turn at a different depth.
+things:
+  t_animal:
+    t_animal_name: {}
+    t_animal_age: {}
+  t_dog:
+    t_dog_breed: {}
+  t_cat:
+    t_cat_indoor: {}
+  t_owner:
+    t_owner_name: {}
+    t_owner_pets: {}
+thing_names:
+  t_animal: "Animal"
+  t_animal_name: "name: String"
+  t_animal_age: "age: u32"
+  t_dog: "Dog"
+  t_dog_breed: "breed: String"
+  t_cat: "Cat"
+  t_cat_indoor: "indoor: bool"
+  t_owner: "Owner"
+  t_owner_name: "name: String"
+  t_owner_pets: "pets: Vec<Animal>"
+
+thing_dependencies:
+  edge_dep_dog_animal:
+    kind: sequence
+    things:
+      - t_animal
+      - t_dog
+  edge_dep_cat_animal:
+    kind: sequence
+    things:
+      - t_animal
+      - t_cat
+  edge_dep_owner_animal:
+    kind: sequence
+    things:
+      - t_animal
+      - t_owner
+
+edge_descs:
+  edge_dep_dog_animal: "inherits"
+  edge_dep_cat_animal: "inherits"
+  edge_dep_owner_animal: "has many"

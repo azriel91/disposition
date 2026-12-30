@@ -75,6 +75,7 @@ use crate::input_ir_rt::{
     INPUT_DIAGRAM_0067_U_SHAPED_EDGE_DESCRIPTIONS_FROM_ADJACENT_RANKS,
     INPUT_DIAGRAM_0068_EDGE_BETWEEN_RANKS_PAST_EDGE_DESCRIPTION,
     INPUT_DIAGRAM_0069_SELF_LOOP_STAYS_NEXT_TO_NODE,
+    INPUT_DIAGRAM_0070_EDGES_TURN_AT_DIFFERENT_DEPTHS,
 };
 
 /// Helper: build `SvgElements` from the example IR fixture.
@@ -7151,6 +7152,65 @@ fn test_u_shaped_edge_and_its_sibling_edge_turn_past_the_tallest_node_in_rank() 
                         !is_beside || distance >= EDGE_DISTANCE_MIN - 0.1,
                         "{rank_dir}: the edges run {distance} px apart at {}",
                         segment[0].0,
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn test_edge_turns_are_not_drawn_over_each_other() {
+    /// Pixels needed between the turns of two edges that run side by side.
+    const EDGE_DISTANCE_MIN: f32 = 5.0;
+
+    for rank_dir in [
+        "top_to_bottom",
+        "bottom_to_top",
+        "left_to_right",
+        "right_to_left",
+    ] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0070_EDGES_TURN_AT_DIFFERENT_DEPTHS}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        let is_vertical = matches!(rank_dir, "top_to_bottom" | "bottom_to_top");
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            // Turns as `(edge_id, rank, cross_start, cross_end)`.
+            let turns = svg_elements
+                .svg_edge_infos
+                .iter()
+                .flat_map(|edge| {
+                    let points = parse_path_endpoints(&edge.path_d)
+                        .into_iter()
+                        .map(|(x, y)| if is_vertical { (x, y) } else { (y, x) })
+                        .collect::<Vec<_>>();
+                    points
+                        .windows(2)
+                        .filter(|segment| {
+                            (segment[0].0 - segment[1].0).abs() > 8.0
+                                && (segment[0].1 - segment[1].1).abs() < 0.5
+                        })
+                        .map(|segment| {
+                            let cross_start = segment[0].0.min(segment[1].0);
+                            let cross_end = segment[0].0.max(segment[1].0);
+                            (edge.edge_id.as_str(), segment[0].1, cross_start, cross_end)
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>();
+
+            for (turn_index, &(edge_id, rank, cross_start, cross_end)) in turns.iter().enumerate() {
+                for &(edge_id_other, rank_other, cross_start_other, cross_end_other) in
+                    &turns[turn_index + 1..]
+                {
+                    let is_beside = edge_id != edge_id_other
+                        && cross_start < cross_end_other
+                        && cross_start_other < cross_end;
+                    let distance = (rank - rank_other).abs();
+                    assert!(
+                        !is_beside || distance >= EDGE_DISTANCE_MIN - 0.1,
+                        "{rank_dir}: {edge_id} and {edge_id_other} turn {distance} px apart",
                     );
                 }
             }

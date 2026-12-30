@@ -28,7 +28,7 @@ type EdgeGridLegRows = [Vec<Vec<EdgeGridRouteRow>>];
 
 /// Pixels between a node's face and the first row, so that a path enters an
 /// arrow head from the base after turning with a rounded corner.
-const ROW_NODE_DISTANCE_MIN: f32 = TO_PROTRUSION_MIN_PX + ARC_RADIUS;
+pub(super) const ROW_NODE_DISTANCE_MIN: f32 = TO_PROTRUSION_MIN_PX + ARC_RADIUS;
 
 /// Maximum number of times the zones are moved to suit the rows that go around
 /// the zones.
@@ -570,7 +570,7 @@ impl EdgeGridDescPlacer {
     /// Adds a row to a leg that turns without a router, so that the row can be
     /// moved.
     ///
-    /// A leg without a router turns half way along.
+    /// The row is where the leg would otherwise turn.
     fn detour_requests_turn_row(
         columns: &EdgeGridColumns,
         leg_index: usize,
@@ -583,7 +583,7 @@ impl EdgeGridDescPlacer {
         let route_row = EdgeGridRouteRow {
             router_index: 0,
             row_index: 0,
-            row_coordinate: (leg.rank_from + leg.rank_to) / 2.0,
+            row_coordinate: leg.rank_turn,
             column_from: columns.columns[leg_index],
             column_to: columns.columns[leg_index + 1],
         };

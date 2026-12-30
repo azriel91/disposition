@@ -171,6 +171,8 @@ pub(crate) const INPUT_DIAGRAM_0068_EDGE_BETWEEN_RANKS_PAST_EDGE_DESCRIPTION: &s
 
 pub(crate) const INPUT_DIAGRAM_0069_SELF_LOOP_STAYS_NEXT_TO_NODE: &str =
     include_str!("input_diagram/0069_self_loop_stays_next_to_node.yaml");
+pub(crate) const INPUT_DIAGRAM_0070_EDGES_TURN_AT_DIFFERENT_DEPTHS: &str =
+    include_str!("input_diagram/0070_edges_turn_at_different_depths.yaml");
 
 mod diagram_generator;
 mod input_diagram_merger;

@@ -224,7 +224,7 @@ Rows are spaced `RenderOptions::edge_grid_size` apart, which defaults to `5.0`.
 
 1. The columns are the `from` contact, each spacer, and the `to` contact.
 2. A contact that is the only contact on its face moves onto the neighbouring column, so the edge is straight.
-3. Each stretch between two columns picks one of the edge's routers to turn in.
+3. Each stretch between two columns picks one of the edge's routers to turn in. A stretch without a router turns half way along, and [`EdgeGridTurnStagger`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_grid_router/edge_grid_turn_stagger.rs) spaces apart the turns that would be drawn over each other.
 4. [`EdgeGridColumns::separate`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_grid_router/edge_grid_columns.rs) moves apart columns that would be drawn over each other.
 5. [`EdgeGridRowOrder`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_grid_router/edge_grid_row_order.rs) orders the rows of each router to reduce crossings.
 6. [`EdgeGridDescPlacer`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_grid_router/edge_grid_desc_placer.rs) moves the [descriptions of U-shaped edges](edge_descriptions.md#u-shaped-edges) and their rows next to the nodes, and routes other edges around the descriptions.

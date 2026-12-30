@@ -15,6 +15,7 @@ use self::{
     edge_grid_desc_placer::EdgeGridDescPlacer,
     edge_grid_node_area::EdgeGridNodeArea,
     edge_grid_row_order::{EdgeGridRowOrder, EdgeGridRowSpan},
+    edge_grid_turn_stagger::EdgeGridTurnStagger,
 };
 
 mod edge_grid_axis_range;
@@ -31,6 +32,7 @@ mod edge_grid_detour_request;
 mod edge_grid_node_area;
 mod edge_grid_obstacle;
 mod edge_grid_row_order;
+mod edge_grid_turn_stagger;
 
 /// Differences in coordinates smaller than this are treated as equal.
 const COORDINATE_EPSILON: f32 = 0.5;
@@ -180,6 +182,7 @@ impl EdgeGridRouter {
             &obstacle_areas,
             &mut edge_grid_columns,
         );
+        EdgeGridTurnStagger::turns_stagger(edge_grid_size, &mut edge_grid_columns);
         let mut rows = Self::rows_assign(edge_grid_size, &router_areas, &edge_grid_columns);
         EdgeGridDescPlacer::rows_place(
             edge_grid_size,
@@ -274,10 +277,12 @@ impl EdgeGridRouter {
                 })
                 .min_by(|(_, distance_a), (_, distance_b)| distance_a.total_cmp(distance_b))
                 .map(|(router_index, _)| router_index)?;
+            let rank_turn = (rank_start + rank_end) / 2.0;
             let leg = EdgeGridLeg {
                 rank_from: rank_start,
                 rank_to: rank_end,
                 router_index: Some(router_index),
+                rank_turn,
                 is_u_turn: true,
             };
             let columns = vec![cross_start, cross_end];
@@ -355,10 +360,13 @@ impl EdgeGridRouter {
                     })
                     .map(|(router_index, _)| router_index);
                 router_indices_used.extend(router_index);
+                // A leg without a router turns half way along.
+                let rank_turn = (rank_from + rank_to) / 2.0;
                 EdgeGridLeg {
                     rank_from,
                     rank_to,
                     router_index,
+                    rank_turn,
                     is_u_turn: false,
                 }
             })
@@ -481,11 +489,9 @@ impl EdgeGridRouter {
             .zip(&mut rows)
             .for_each(|((leg_index, leg), leg_rows)| {
                 if leg_rows.is_empty() {
-                    // A leg without a router turns half way along.
                     if edge_grid_columns.leg_turns(leg_index) {
-                        let rank = (leg.rank_from + leg.rank_to) / 2.0;
-                        axes_points.push((columns[leg_index], rank));
-                        axes_points.push((columns[leg_index + 1], rank));
+                        axes_points.push((columns[leg_index], leg.rank_turn));
+                        axes_points.push((columns[leg_index + 1], leg.rank_turn));
                     }
                     return;
                 }

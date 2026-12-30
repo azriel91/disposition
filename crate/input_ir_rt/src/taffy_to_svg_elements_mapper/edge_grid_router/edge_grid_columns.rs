@@ -32,6 +32,9 @@ pub(super) struct EdgeGridLeg {
     pub(super) rank_to: f32,
     /// Router that the edge changes column in.
     pub(super) router_index: Option<usize>,
+    /// Rank axis coordinate where the leg changes column when it does not have
+    /// a router, e.g. `200.0`.
+    pub(super) rank_turn: f32,
     /// Whether the edge turns back the way it came, as in a self loop.
     pub(super) is_u_turn: bool,
 }
