@@ -71,6 +71,7 @@ use crate::input_ir_rt::{
     INPUT_DIAGRAM_0063_EDGES_BETWEEN_ADJACENT_SAME_RANK_NODES,
     INPUT_DIAGRAM_0064_U_SHAPED_EDGES_WITH_EDGE_DESCRIPTION,
     INPUT_DIAGRAM_0065_U_SHAPED_EDGE_WITH_DESCRIPTION,
+    INPUT_DIAGRAM_0066_SELF_LOOPS_WITH_EDGE_DESCRIPTIONS,
 };
 
 /// Helper: build `SvgElements` from the example IR fixture.
@@ -6665,6 +6666,64 @@ fn test_u_shaped_edge_description_is_beside_the_turn() {
                  at {description_rect:?}; path: {}",
                 edge.path_d,
             );
+        }
+    }
+}
+
+/// The description of a self loop is drawn, clear of the self loop's path.
+#[test]
+fn test_self_loop_description_is_drawn_clear_of_the_path() {
+    for rank_dir in [
+        "top_to_bottom",
+        "bottom_to_top",
+        "left_to_right",
+        "right_to_left",
+    ] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0066_SELF_LOOPS_WITH_EDGE_DESCRIPTIONS}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            for edge_id in ["edge_dep__t_a__t_a__0", "edge_ix__t_b__t_b__0"] {
+                let edge = svg_elements
+                    .svg_edge_infos
+                    .iter()
+                    .find(|edge_info| edge_info.edge_id.as_str() == edge_id)
+                    .expect("Expected edge to exist.");
+                let description = svg_elements
+                    .edge_description_infos
+                    .iter()
+                    .find(|description| description.edge_id.as_str() == edge_id)
+                    .unwrap_or_else(|| panic!("{rank_dir}: expected a description for {edge_id}."));
+
+                // A curve stays within the bounds of its control points.
+                let points = edge
+                    .path_d
+                    .split_whitespace()
+                    .filter_map(path_d_last_point)
+                    .collect::<Vec<_>>();
+                let (x_min, y_min) = points.iter().fold((f32::MAX, f32::MAX), |min, point| {
+                    (min.0.min(point.0), min.1.min(point.1))
+                });
+                let (x_max, y_max) = points.iter().fold((f32::MIN, f32::MIN), |max, point| {
+                    (max.0.max(point.0), max.1.max(point.1))
+                });
+
+                let is_clear = x_max <= description.x
+                    || x_min >= description.x + description.width
+                    || y_max <= description.y
+                    || y_min >= description.y + description.height;
+                assert!(
+                    is_clear,
+                    "{rank_dir}: the path of {edge_id} overlaps its description at ({}, {}) of \
+                     size {} x {}; path: {}",
+                    description.x,
+                    description.y,
+                    description.width,
+                    description.height,
+                    edge.path_d,
+                );
+            }
         }
     }
 }

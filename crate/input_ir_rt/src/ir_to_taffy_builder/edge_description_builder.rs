@@ -488,7 +488,14 @@ impl EdgeDescriptionBuilder {
         let info_to = node_nesting_infos.get(&edge.to)?;
 
         // Step 2.2.3 -- Compute LCA depth and divergent ancestors.
-        let lca_depth = LcaDepthCalculator::calculate(info_from, info_to);
+        // The divergent ancestor at both ends of a self loop is the node, as
+        // the two ancestor chains don't diverge.
+        let is_self_loop = edge.from == edge.to;
+        let lca_depth = if is_self_loop {
+            info_from.ancestor_chain.len().saturating_sub(1)
+        } else {
+            LcaDepthCalculator::calculate(info_from, info_to)
+        };
         let divergent_from = info_from.ancestor_chain.get(lca_depth)?;
         let divergent_to = info_to.ancestor_chain.get(lca_depth)?;
 
@@ -554,7 +561,7 @@ impl EdgeDescriptionBuilder {
 
         // Step 2.2.8 -- Compute insertion position.
         let u_turn_desc_position = (rank_from == rank_to)
-            .then(|| Self::edge_desc_u_turn_position(ctx, edge_id, rank_from, ranks))
+            .then(|| Self::edge_desc_u_turn_position(ctx, edge_id, edge, rank_from, ranks))
             .flatten();
         let position = if let Some(u_turn_desc_position) = u_turn_desc_position {
             EdgeDescPosition::BesideUTurn(u_turn_desc_position)
@@ -752,12 +759,14 @@ impl EdgeDescriptionBuilder {
         ))
     }
 
-    /// Returns the gap beside `rank` where an orthogonal U shaped edge turns.
+    /// Returns the gap beside `rank` where an orthogonal U shaped edge, or a
+    /// self loop of any curvature, turns.
     ///
     /// Returns `None` for other edges, and when `rank` is not in `ranks`.
     fn edge_desc_u_turn_position(
         ctx: TaffyBuildCtx<'_>,
         edge_id: &EdgeId<'static>,
+        edge: &Edge<'static>,
         rank: NodeRank,
         ranks: &[NodeRank],
     ) -> Option<UTurnDescPosition> {
@@ -766,9 +775,13 @@ impl EdgeDescriptionBuilder {
         // Self loops don't have a `to_face`.
         let face_to = assignment.to_face.unwrap_or(face_from);
         let rank_dir = ctx.render_options.rank_dir;
+        // A self loop doesn't pass between two nodes, so its description can't
+        // be placed there.
+        let is_beside_u_turn =
+            edge.from == edge.to || EdgeGridRouterBuilder::edge_is_orthogonal(ctx, edge_id);
         if face_from != face_to
             || !EdgeGridRouterBuilder::face_is_rank_axis(rank_dir, face_from)
-            || !EdgeGridRouterBuilder::edge_is_orthogonal(ctx, edge_id)
+            || !is_beside_u_turn
         {
             return None;
         }

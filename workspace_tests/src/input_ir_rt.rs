@@ -160,6 +160,9 @@ pub(crate) const INPUT_DIAGRAM_0064_U_SHAPED_EDGES_WITH_EDGE_DESCRIPTION: &str =
 pub(crate) const INPUT_DIAGRAM_0065_U_SHAPED_EDGE_WITH_DESCRIPTION: &str =
     include_str!("input_diagram/0065_u_shaped_edge_with_description.yaml");
 
+pub(crate) const INPUT_DIAGRAM_0066_SELF_LOOPS_WITH_EDGE_DESCRIPTIONS: &str =
+    include_str!("input_diagram/0066_self_loops_with_edge_descriptions.yaml");
+
 mod diagram_generator;
 mod input_diagram_merger;
 mod input_to_ir_diagram_mapper;

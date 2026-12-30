@@ -103,8 +103,11 @@ The container is placed on the side of the gap's `EdgeGridRouter` that is away f
 the edge's legs to the nodes don't cross the description. The edge path is not threaded through the
 box. The path runs alongside the box on its edge grid row.
 
-The rest of this section describes edges that pass between two same-rank nodes, and edges that are
-not orthogonal.
+A self loop's description is placed the same way, for every edge curvature. The divergent ancestor
+at both ends of a self loop is the looping node.
+
+The rest of this section describes edges that pass between two same-rank nodes, and other edges that
+are not orthogonal.
 
 ### Edges Between Siblings
 

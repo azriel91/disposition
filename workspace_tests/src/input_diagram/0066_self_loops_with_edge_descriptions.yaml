@@ -1,0 +1,21 @@
+# A node with an orthogonal dependency self loop, and a node with a curved
+# interaction self loop, each with an edge description.
+things:
+  t_a: {}
+  t_b: {}
+
+thing_dependencies:
+  edge_dep__t_a__t_a:
+    kind: cyclic
+    things:
+    - t_a
+
+thing_interactions:
+  edge_ix__t_b__t_b:
+    kind: cyclic
+    things:
+    - t_b
+
+edge_descs:
+  edge_dep__t_a__t_a__0: "dependency self loop"
+  edge_ix__t_b__t_b__0: "interaction self loop"
