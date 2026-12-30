@@ -879,7 +879,7 @@ fn test_tailwind_classes_generation() {
         "t_aws should have yellow fill via CSS variable. Got: {t_aws_classes}"
     );
     assert!(
-        t_aws_classes.contains("\n[&>.wrapper]:stroke-[var(--tw-yellow-"),
+        t_aws_classes.contains("\n[&>.wrapper]:stroke-[color:var(--tw-yellow-"),
         "t_aws should have yellow stroke via CSS variable. Got: {t_aws_classes}"
     );
 

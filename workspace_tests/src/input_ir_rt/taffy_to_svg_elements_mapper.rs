@@ -1,10 +1,10 @@
 use disposition::{
     input_ir_model::IrDiagramAndIssues,
     input_model::InputDiagram,
-    ir_model::IrDiagram,
+    ir_model::{edge::EdgeId, IrDiagram},
     model_common::{
         edge::{ARC_RADIUS, MAX_GAP_FRACTION, MIN_PROTRUSION_PX, TO_PROTRUSION_MIN_PX},
-        id, Id, ProcessRenderCollapse,
+        id, Id, Map, ProcessRenderCollapse,
     },
     svg_model::{SvgEdgeInfo, SvgElements},
     taffy_model::{taffy::TaffyError, DimensionAndLod, TEXT_LINE_HEIGHT},
@@ -888,6 +888,31 @@ fn test_processes_rendered_expanded_skips_collapse_logic() -> Result<(), TaffyEr
 fn build_svg_elements_for_diagram(
     input_diagram: &str,
 ) -> impl Iterator<Item = SvgElements<'static>> {
+    svg_elements_and_spacer_counts_build(input_diagram)
+        .map(|svg_elements_and_spacer_counts| svg_elements_and_spacer_counts.svg_elements)
+}
+
+/// The `SvgElements` of one LOD, with the number of spacers of each edge.
+struct SvgElementsAndSpacerCounts {
+    svg_elements: SvgElements<'static>,
+    /// Number of spacer `taffy` nodes of each edge that has spacers.
+    edge_id_to_spacer_count: Map<EdgeId<'static>, usize>,
+}
+
+impl SvgElementsAndSpacerCounts {
+    /// Returns the number of spacers that the edge passes through.
+    fn spacer_count(&self, svg_edge_info: &SvgEdgeInfo<'static>) -> usize {
+        self.edge_id_to_spacer_count
+            .get(&svg_edge_info.edge_id)
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
+/// Returns the `SvgElements` and spacer counts for each LOD.
+fn svg_elements_and_spacer_counts_build(
+    input_diagram: &str,
+) -> impl Iterator<Item = SvgElementsAndSpacerCounts> {
     let overlay_diagram = serde_saphyr::from_str::<InputDiagram>(input_diagram).unwrap();
     let merged = InputDiagramMerger::merge(InputDiagram::base(), &overlay_diagram);
     let IrDiagramAndIssues { diagram, .. } = InputToIrDiagramMapper::map(&merged);
@@ -903,11 +928,34 @@ fn build_svg_elements_for_diagram(
     taffy_results
         .into_iter()
         .map(move |taffy_node_mappings| {
-            TaffyToSvgElementsMapper::map(
+            let svg_elements = TaffyToSvgElementsMapper::map(
                 &diagram,
                 &taffy_node_mappings,
                 EdgeAnimationActive::Always,
-            )
+            );
+            let edge_id_to_spacer_count = taffy_node_mappings
+                .edge_spacer_taffy_nodes
+                .iter()
+                .map(|(edge_id, spacer_taffy_nodes)| {
+                    let spacer_count = spacer_taffy_nodes.rank_to_spacer_taffy_node_id.len()
+                        + spacer_taffy_nodes
+                            .cross_container_spacer_taffy_node_ids
+                            .len()
+                        + spacer_taffy_nodes
+                            .edge_desc_container_spacer_taffy_node_ids
+                            .len()
+                        + spacer_taffy_nodes
+                            .same_rank_edge_desc_container_spacer_taffy_node_ids
+                            .len()
+                        + spacer_taffy_nodes.text_content_spacer_taffy_node_ids.len();
+                    (edge_id.clone(), spacer_count)
+                })
+                .collect();
+
+            SvgElementsAndSpacerCounts {
+                svg_elements,
+                edge_id_to_spacer_count,
+            }
         })
         .collect::<Vec<_>>()
         .into_iter()
@@ -1378,15 +1426,6 @@ fn test_0044_edges_route_around_described_label_with_distinct_return_jogs() {
         //    ordered and not coincide (a collinear overlap reads as one line).
         //    `layout_contacts` sweeps over `ir_pass1`'s descent column, so it
         //    turns higher; `ir_pass1` turns below it.
-        //
-        //    The full `JOG_SEPARATION_MIN_PX` is not asserted here: every node
-        // label is    now measured via the markdown content path, whose
-        // tighter glyph metrics    shrink this rank gap's jog channel
-        // (`rank_gap_px * MAX_GAP_FRACTION`)
-        //    below `JOG_SEPARATION_MIN_PX`, so `jogs_separate` clamps the two
-        //    legs to the band floor. They remain correctly ordered (preserving
-        //    the span-containment nesting) and distinct, which is the
-        //    routing-correctness property the tighter band still guarantees.
         let ir_pass1 = edge_for("t_ir_diagram", "t_pass1_path");
         let y_top_ir_pass1 = top_gap_jog_y(&ir_pass1.path_d);
         assert!(
@@ -2302,6 +2341,13 @@ fn build_svg_elements_from_edge_from_node_to_nested_node(
     build_svg_elements_for_diagram(INPUT_DIAGRAM_0007_EDGE_FROM_NODE_TO_NESTED_NODE)
 }
 
+/// Same as `build_svg_elements_from_edge_from_node_to_nested_node`, with spacer
+/// counts.
+fn spacer_counts_from_edge_from_node_to_nested_node_build(
+) -> impl Iterator<Item = SvgElementsAndSpacerCounts> {
+    svg_elements_and_spacer_counts_build(INPUT_DIAGRAM_0007_EDGE_FROM_NODE_TO_NESTED_NODE)
+}
+
 /// An edge from `t_alice` to `t_charlie_1` connects to a node at rank 0 inside
 /// its parent container `t_charlie_outer`. The edge should NOT route through a
 /// cross-container spacer alongside `t_charlie_2`, because both
@@ -2309,7 +2355,8 @@ fn build_svg_elements_from_edge_from_node_to_nested_node(
 /// no intermediate siblings between the container entry and the target.
 #[test]
 fn test_edge_to_nested_rank_0_node_has_no_cross_container_spacer() {
-    for svg_elements in build_svg_elements_from_edge_from_node_to_nested_node() {
+    for svg_elements_and_spacer_counts in spacer_counts_from_edge_from_node_to_nested_node_build() {
+        let svg_elements = &svg_elements_and_spacer_counts.svg_elements;
         let alice_charlie_1_edge = svg_elements
             .svg_edge_infos
             .iter()
@@ -2318,20 +2365,13 @@ fn test_edge_to_nested_rank_0_node_has_no_cross_container_spacer() {
             })
             .expect("Expected edge from t_alice to t_charlie_1");
 
+        let spacer_count = svg_elements_and_spacer_counts.spacer_count(alice_charlie_1_edge);
         assert_eq!(
-            alice_charlie_1_edge
-                .ortho_protrusion_params
-                .spacer_protrusions
-                .len(),
-            1,
+            spacer_count, 1,
             "Expected exactly one (text-content) spacer for edge t_alice -> \
              t_charlie_1: t_charlie_1 is at rank 0 inside t_charlie_outer, so no \
              siblings are between the container entry and the target -- the only \
-             spacer routes around t_charlie_outer's title band: \
-             spacer_protrusions = {:?}",
-            alice_charlie_1_edge
-                .ortho_protrusion_params
-                .spacer_protrusions,
+             spacer routes around t_charlie_outer's title band. Got {spacer_count}",
         );
     }
 }
@@ -2459,6 +2499,13 @@ fn build_svg_elements_from_edge_from_node_to_nested_rank_1_node(
     build_svg_elements_for_diagram(INPUT_DIAGRAM_0008_EDGE_FROM_NODE_TO_NESTED_RANK_1_NODE)
 }
 
+/// Same as `build_svg_elements_from_edge_from_node_to_nested_rank_1_node`, with
+/// spacer counts.
+fn spacer_counts_from_edge_from_node_to_nested_rank_1_node_build(
+) -> impl Iterator<Item = SvgElementsAndSpacerCounts> {
+    svg_elements_and_spacer_counts_build(INPUT_DIAGRAM_0008_EDGE_FROM_NODE_TO_NESTED_RANK_1_NODE)
+}
+
 /// In `0008`, `t_charlie_3` is at rank 1 inside `t_charlie_outer` (because
 /// `edge_dep_charlie_2_charlie_3` promotes `t_charlie_3` to rank 1 within
 /// that container). An edge from `t_alice` to `t_charlie_3` therefore needs
@@ -2466,7 +2513,10 @@ fn build_svg_elements_from_edge_from_node_to_nested_rank_1_node(
 /// `t_charlie_2`) so that the edge path routes correctly around them.
 #[test]
 fn test_edge_to_nested_rank_1_node_has_cross_container_spacers() {
-    for svg_elements in build_svg_elements_from_edge_from_node_to_nested_rank_1_node() {
+    for svg_elements_and_spacer_counts in
+        spacer_counts_from_edge_from_node_to_nested_rank_1_node_build()
+    {
+        let svg_elements = &svg_elements_and_spacer_counts.svg_elements;
         let alice_charlie_3_edge = svg_elements
             .svg_edge_infos
             .iter()
@@ -2476,14 +2526,11 @@ fn test_edge_to_nested_rank_1_node_has_cross_container_spacers() {
             .expect("Expected edge from t_alice to t_charlie_3");
 
         assert!(
-            !alice_charlie_3_edge
-                .ortho_protrusion_params
-                .spacer_protrusions
-                .is_empty(),
-            "Expected cross-container spacer protrusions for edge \
-             t_alice -> t_charlie_3 (t_charlie_3 is at rank 1 inside \
-             t_charlie_outer; rank-0 siblings t_charlie_1 and t_charlie_2 \
-             should produce spacers so the edge routes around them)",
+            svg_elements_and_spacer_counts.spacer_count(alice_charlie_3_edge) > 0,
+            "Expected cross-container spacers for edge t_alice -> t_charlie_3 \
+             (t_charlie_3 is at rank 1 inside t_charlie_outer; rank-0 siblings \
+             t_charlie_1 and t_charlie_2 should produce spacers so the edge \
+             routes around them)",
         );
     }
 }
@@ -2543,7 +2590,10 @@ fn test_edge_to_nested_rank_1_node_to_protrusion_stays_within_container() {
 /// sufficient, so exactly one spacer protrusion should be recorded.
 #[test]
 fn test_edge_to_nested_rank_1_node_has_exactly_one_cross_container_spacer() {
-    for svg_elements in build_svg_elements_from_edge_from_node_to_nested_rank_1_node() {
+    for svg_elements_and_spacer_counts in
+        spacer_counts_from_edge_from_node_to_nested_rank_1_node_build()
+    {
+        let svg_elements = &svg_elements_and_spacer_counts.svg_elements;
         let alice_charlie_3_edge = svg_elements
             .svg_edge_infos
             .iter()
@@ -2552,20 +2602,13 @@ fn test_edge_to_nested_rank_1_node_has_exactly_one_cross_container_spacer() {
             })
             .expect("Expected edge from t_alice to t_charlie_3");
 
-        let spacer_count = alice_charlie_3_edge
-            .ortho_protrusion_params
-            .spacer_protrusions
-            .len();
+        let spacer_count = svg_elements_and_spacer_counts.spacer_count(alice_charlie_3_edge);
         assert_eq!(
-            spacer_count,
-            2,
-            "Expected two spacer protrusions for edge t_alice -> t_charlie_3: the \
+            spacer_count, 2,
+            "Expected two spacers for edge t_alice -> t_charlie_3: the \
              cross-container spacer for the rank-0 sibling group (t_charlie_1 and \
              t_charlie_2 share one spacer) plus the text-content spacer routing \
-             around t_charlie_outer's title band. Got {spacer_count} spacer(s): {:?}",
-            alice_charlie_3_edge
-                .ortho_protrusion_params
-                .spacer_protrusions,
+             around t_charlie_outer's title band. Got {spacer_count} spacer(s)",
         );
     }
 }
@@ -2575,6 +2618,15 @@ fn test_edge_to_nested_rank_1_node_has_exactly_one_cross_container_spacer() {
 
 /// Loads `0029_nested_edge_overlap_with_different_rank_nested_edge.yaml` and
 /// returns one `SvgElements` per LOD.
+fn spacer_counts_from_nested_edge_overlap_different_rank_build(
+) -> impl Iterator<Item = SvgElementsAndSpacerCounts> {
+    svg_elements_and_spacer_counts_build(
+        INPUT_DIAGRAM_0029_NESTED_EDGE_OVERLAP_WITH_DIFFERENT_RANK_NESTED_EDGE,
+    )
+}
+
+/// Same as `spacer_counts_from_nested_edge_overlap_different_rank_build`,
+/// without spacer counts.
 fn build_svg_elements_from_nested_edge_overlap_different_rank(
 ) -> impl Iterator<Item = SvgElements<'static>> {
     build_svg_elements_for_diagram(
@@ -2589,7 +2641,10 @@ fn build_svg_elements_from_nested_edge_overlap_different_rank(
 /// `t_c_00` inside `t_c_0`, so it needs a cross-container spacer.
 #[test]
 fn test_edge_to_nested_higher_rank_node_with_adjacent_divergent_ancestors_has_spacer() {
-    for svg_elements in build_svg_elements_from_nested_edge_overlap_different_rank() {
+    for svg_elements_and_spacer_counts in
+        spacer_counts_from_nested_edge_overlap_different_rank_build()
+    {
+        let svg_elements = &svg_elements_and_spacer_counts.svg_elements;
         let edge = svg_elements
             .svg_edge_infos
             .iter()
@@ -2597,12 +2652,11 @@ fn test_edge_to_nested_higher_rank_node_with_adjacent_divergent_ancestors_has_sp
             .expect("Expected edge from t_b_00 to t_c_01");
 
         assert!(
-            !edge.ortho_protrusion_params.spacer_protrusions.is_empty(),
+            svg_elements_and_spacer_counts.spacer_count(edge) > 0,
             "Expected a cross-container spacer for edge t_b_00 -> t_c_01 \
              (t_c_01 is at rank 1 inside t_c_0; the edge must route around the \
              rank-0 sibling t_c_00 even though t_b_0 and t_c_0 are adjacent \
-             root-level siblings): spacer_protrusions = {:?}",
-            edge.ortho_protrusion_params.spacer_protrusions,
+             root-level siblings)",
         );
     }
 }
@@ -2656,6 +2710,14 @@ fn test_edge_to_nested_rank_0_node_protrusion_not_inflated_by_sibling_edge() {
 /// Loads
 /// `0030_nested_edge_overlap_with_different_rank_nested_edge_with_node_desc.
 /// yaml` and returns one `SvgElements` per LOD.
+fn spacer_counts_from_nested_edge_overlap_different_rank_with_node_desc_build(
+) -> impl Iterator<Item = SvgElementsAndSpacerCounts> {
+    svg_elements_and_spacer_counts_build(
+        INPUT_DIAGRAM_0030_NESTED_EDGE_OVERLAP_WITH_DIFFERENT_RANK_NESTED_EDGE_WITH_NODE_DESC,
+    )
+}
+
+/// Same as `spacer_counts_from_nested_edge_overlap_different_rank_with_node_desc_build`, without spacer counts.
 fn build_svg_elements_from_nested_edge_overlap_different_rank_with_node_desc(
 ) -> impl Iterator<Item = SvgElements<'static>> {
     build_svg_elements_for_diagram(
@@ -2718,18 +2780,16 @@ fn test_edge_from_protrusion_not_inflated_by_wide_same_rank_sibling() {
 /// In `0030`, both `edge_dep_a_00_c_01` and `edge_dep_b_00_c_01` enter
 /// `t_c_01` (rank 1 inside `t_c_0`) via cross-container spacers that exit at
 /// the same coordinate (the spacers are stacked in the same rank container
-/// around `t_c_00`). Their `to` and last-spacer `exit` protrusions otherwise
-/// floor to (near-)identical values, so their vertical approach legs in the
-/// spacer-to-node gap overlap.
+/// around `t_c_00`).
 ///
-/// `protrusions_separate_spacer_approach_channels` assigns each edge a distinct
-/// leg coordinate in the gap, so the two approach legs must be clearly
-/// separated (and neither overshoots the gap between the spacer exit and the
-/// to-node).
+/// The two edges turn on separate edge grid rows, so their approach legs in the
+/// spacer-to-node gap are clearly separated.
 #[test]
 fn test_spacer_edges_into_same_node_have_separated_approach_legs() {
-    for svg_elements in build_svg_elements_from_nested_edge_overlap_different_rank_with_node_desc()
+    for svg_elements_and_spacer_counts in
+        spacer_counts_from_nested_edge_overlap_different_rank_with_node_desc_build()
     {
+        let svg_elements = &svg_elements_and_spacer_counts.svg_elements;
         let edge = |from: &str, to: &str| {
             svg_elements
                 .svg_edge_infos
@@ -2742,8 +2802,8 @@ fn test_spacer_edges_into_same_node_have_separated_approach_legs() {
 
         // Both edges route into t_c_01 via a cross-container spacer.
         assert!(
-            !edge_a.ortho_protrusion_params.spacer_protrusions.is_empty()
-                && !edge_b.ortho_protrusion_params.spacer_protrusions.is_empty(),
+            svg_elements_and_spacer_counts.spacer_count(edge_a) > 0
+                && svg_elements_and_spacer_counts.spacer_count(edge_b) > 0,
             "Expected both edges into t_c_01 to have cross-container spacers",
         );
 
@@ -2772,7 +2832,10 @@ fn test_spacer_edges_into_same_node_have_separated_approach_legs() {
 /// `t_charlie_outer`'s title band, for one spacer each.
 #[test]
 fn test_edge_to_nested_rank_0_node_has_no_spacers_in_complex_diagram() {
-    for svg_elements in build_svg_elements_from_edge_from_node_to_nested_rank_1_node() {
+    for svg_elements_and_spacer_counts in
+        spacer_counts_from_edge_from_node_to_nested_rank_1_node_build()
+    {
+        let svg_elements = &svg_elements_and_spacer_counts.svg_elements;
         // alice -> charlie_1 edge
         let alice_charlie_1_edge = svg_elements
             .svg_edge_infos
@@ -2782,19 +2845,13 @@ fn test_edge_to_nested_rank_0_node_has_no_spacers_in_complex_diagram() {
             })
             .expect("Expected edge from t_alice to t_charlie_1");
 
+        let spacer_count = svg_elements_and_spacer_counts.spacer_count(alice_charlie_1_edge);
         assert_eq!(
-            alice_charlie_1_edge
-                .ortho_protrusion_params
-                .spacer_protrusions
-                .len(),
-            1,
+            spacer_count, 1,
             "Expected exactly one (text-content) spacer for edge t_alice -> \
              t_charlie_1 in the 0008 diagram: t_charlie_1 is at rank 0, so no \
              sibling spacer is needed -- the only spacer routes around \
-             t_charlie_outer's title band: spacer_protrusions = {:?}",
-            alice_charlie_1_edge
-                .ortho_protrusion_params
-                .spacer_protrusions,
+             t_charlie_outer's title band. Got {spacer_count}",
         );
 
         // bob -> charlie_1 edge: also only the text-content spacer
@@ -2804,19 +2861,13 @@ fn test_edge_to_nested_rank_0_node_has_no_spacers_in_complex_diagram() {
             .find(|e| e.from_node_id.as_str() == "t_bob" && e.to_node_id.as_str() == "t_charlie_1")
             .expect("Expected edge from t_bob to t_charlie_1");
 
+        let spacer_count = svg_elements_and_spacer_counts.spacer_count(bob_charlie_1_edge);
         assert_eq!(
-            bob_charlie_1_edge
-                .ortho_protrusion_params
-                .spacer_protrusions
-                .len(),
-            1,
+            spacer_count, 1,
             "Expected exactly one (text-content) spacer for edge t_bob -> \
              t_charlie_1 in the 0008 diagram: t_charlie_1 is at rank 0, so no \
              sibling spacer is needed -- the only spacer routes around \
-             t_charlie_outer's title band: spacer_protrusions = {:?}",
-            bob_charlie_1_edge
-                .ortho_protrusion_params
-                .spacer_protrusions,
+             t_charlie_outer's title band. Got {spacer_count}",
         );
     }
 }
@@ -4123,7 +4174,8 @@ fn assert_edge_path_clears_node(
 /// that band (a modest cross-axis detour) before descending to the rank-0
 /// target -- still monotonic along the flow axis, with no sibling spacer.
 fn assert_high_rank_from_edge_routes_straight(input_diagram: &str, axis: FlowAxis) {
-    for svg_elements in build_svg_elements_for_diagram(input_diagram) {
+    for svg_elements_and_spacer_counts in svg_elements_and_spacer_counts_build(input_diagram) {
+        let svg_elements = &svg_elements_and_spacer_counts.svg_elements;
         let edge = svg_elements
             .svg_edge_infos
             .iter()
@@ -4138,26 +4190,25 @@ fn assert_high_rank_from_edge_routes_straight(input_diagram: &str, axis: FlowAxi
                 // title. There is still no higher-ranked
                 // sibling, so that is the only spacer, and the
                 // path never reverses along the flow axis.
+                let spacer_count = svg_elements_and_spacer_counts.spacer_count(edge);
                 assert_eq!(
-                    edge.ortho_protrusion_params.spacer_protrusions.len(),
-                    1,
+                    spacer_count, 1,
                     "Expected exactly one (text-content) spacer for t_a_01 -> \
                      t_b_00 -- t_a_01 has no higher-ranked sibling, so the only \
                      spacer routes around t_b_0's title band. \
-                     spacer_protrusions = {:?}, path_d = {:?}",
-                    edge.ortho_protrusion_params.spacer_protrusions,
+                     spacer_count = {spacer_count}, path_d = {:?}",
                     edge.path_d,
                 );
                 assert_edge_path_main_axis_monotonic(&edge.path_d, axis);
             }
             FlowAxis::Horizontal => {
-                assert!(
-                    edge.ortho_protrusion_params.spacer_protrusions.is_empty(),
-                    "Expected no spacer protrusions for t_a_01 -> t_b_00 -- t_a_01 \
-                     is the highest-ranked child of t_a_0 and the title is a side \
-                     strip, so the edge exits straight out the gap-facing face. \
-                     spacer_protrusions = {:?}, path_d = {:?}",
-                    edge.ortho_protrusion_params.spacer_protrusions,
+                let spacer_count = svg_elements_and_spacer_counts.spacer_count(edge);
+                assert_eq!(
+                    spacer_count, 0,
+                    "Expected no spacers for t_a_01 -> t_b_00 -- t_a_01 is the \
+                     highest-ranked child of t_a_0 and the title is a side strip, so \
+                     the edge exits straight out the gap-facing face. \
+                     path_d = {:?}",
                     edge.path_d,
                 );
 
@@ -4231,9 +4282,10 @@ fn test_0034_high_rank_from_edge_bottom_to_top_routes_straight() {
 /// `t_b_0`'s title band, for two spacers total.
 #[test]
 fn test_0035_mid_rank_from_edge_routes_around_higher_rank_sibling() {
-    for svg_elements in build_svg_elements_for_diagram(
+    for svg_elements_and_spacer_counts in svg_elements_and_spacer_counts_build(
         INPUT_DIAGRAM_0035_NESTED_NODE_MID_RANK_EDGE_TO_NEXT_NODE_TOP_TO_BOTTOM,
     ) {
+        let svg_elements = &svg_elements_and_spacer_counts.svg_elements;
         let t_a_02 = svg_elements
             .svg_node_infos
             .iter()
@@ -4246,14 +4298,13 @@ fn test_0035_mid_rank_from_edge_routes_around_higher_rank_sibling() {
             .find(|e| e.from_node_id.as_str() == "t_a_01" && e.to_node_id.as_str() == "t_b_00")
             .expect("Expected edge from t_a_01 to t_b_00");
 
+        let spacer_count = svg_elements_and_spacer_counts.spacer_count(edge);
         assert_eq!(
-            edge.ortho_protrusion_params.spacer_protrusions.len(),
-            2,
+            spacer_count, 2,
             "Expected two spacers for t_a_01 -> t_b_00: the sibling cross-container \
              spacer routing around t_a_02 on the gap side, and the text-content \
-             spacer routing around t_b_0's title band. spacer_protrusions = {:?}, \
+             spacer routing around t_b_0's title band. spacer_count = {spacer_count}, \
              path_d = {:?}",
-            edge.ortho_protrusion_params.spacer_protrusions,
             edge.path_d,
         );
 
@@ -4308,7 +4359,8 @@ fn assert_edge_path_main_axis_monotonic(path_d: &str, axis: FlowAxis) {
 /// (rather than through it), and never reverses along the flow axis (the spacer
 /// order must follow the flow direction even for reversed `rank_dir`s).
 fn assert_mid_rank_to_high_rank_routes_cleanly(input_diagram: &str, axis: FlowAxis) {
-    for svg_elements in build_svg_elements_for_diagram(input_diagram) {
+    for svg_elements_and_spacer_counts in svg_elements_and_spacer_counts_build(input_diagram) {
+        let svg_elements = &svg_elements_and_spacer_counts.svg_elements;
         let t_c_00 = svg_elements
             .svg_node_infos
             .iter()
@@ -4321,12 +4373,12 @@ fn assert_mid_rank_to_high_rank_routes_cleanly(input_diagram: &str, axis: FlowAx
             .find(|e| e.from_node_id.as_str() == "t_a_01" && e.to_node_id.as_str() == "t_c_01")
             .expect("Expected edge from t_a_01 to t_c_01");
 
+        let spacer_count = svg_elements_and_spacer_counts.spacer_count(edge);
         assert!(
-            edge.ortho_protrusion_params.spacer_protrusions.len() >= 2,
+            spacer_count >= 2,
             "Expected at least two spacers for t_a_01 -> t_c_01: the root-level \
              LCA-gap spacer and the cross-container spacer beside t_c_00. \
-             spacer_protrusions = {:?}, path_d = {:?}",
-            edge.ortho_protrusion_params.spacer_protrusions,
+             spacer_count = {spacer_count}, path_d = {:?}",
             edge.path_d,
         );
 
@@ -4510,12 +4562,8 @@ fn test_0036_to_0039_container_entry_clears_nested_transit() {
 /// "jog" legs carrying each edge from its from-column to its spacer-column all
 /// sat at the same y, reading as one line.
 ///
-/// The interval-graph separation
-/// (`OrthoProtrusionCalculator::side_jogs_separate`) only forces distinct
-/// depths for legs whose cross-axis (x) spans actually overlap; legs whose
-/// spans are disjoint may share a depth without coinciding. This asserts that
-/// every **overlapping** pair of jog legs is separated, which
-/// is the requirement that keeps them from reading as one line.
+/// Legs whose cross-axis (x) spans overlap must be on distinct rows, so that
+/// they do not read as one line.
 #[test]
 fn test_0043_cross_container_fan_from_protrusions_separated() {
     // The first horizontal segment of `points` -- the from-protrusion jog --
@@ -4603,16 +4651,9 @@ fn test_0043_cross_container_fan_from_protrusions_separated() {
 /// previously collapsed onto one coordinate and read as one line -- must run at
 /// distinct depths.
 ///
-/// Only the inter-rank-gap legs (above `t_offset_data`'s top) are checked. The
-/// `jogs_separate` pass works per lowest-common-ancestor rank gap, so it lifts
-/// and separates these legs but cannot coordinate the depths of the deeper
-/// spacer-to-spacer transition legs **inside** `t_offset_data`, whose jog
-/// coordinate is governed by spacer protrusions split across several rank-gap
-/// buckets. Separating those tight in-container transitions is a known
-/// limitation of the non-physical (LCA-bucket) approach; the from-side gap legs
-/// are the reported defect and what this pass targets. Clean X-crossings (the
-/// edges fan to nodes at three different ranks) are visually acceptable and
-/// ignored; only coincident **parallel** overlapping legs are a defect.
+/// Only the inter-rank-gap legs (above `t_offset_data`'s top) are checked.
+/// Clean X-crossings (the edges fan to nodes at three different ranks) are
+/// visually acceptable and ignored.
 #[test]
 fn test_0043_cross_container_fan_legs_not_coincident() {
     for svg_elements in
@@ -4872,9 +4913,9 @@ fn test_interaction_edge_halo_enabled_renders_halo_path_before_edge_body() {
         // overrides `shape_color` to green, so the halo's colour is
         // `green-800` (the shade still comes from the shared
         // `type_interaction_edge_halo` base). It's rendered via a
-        // `stroke-[var(--tw-green-800-200)]` CSS variable class (not a plain
-        // `stroke-green-800` class) because `base_diagram.yaml` configures
-        // inverted dark-mode shades.
+        // `stroke-[color:var(--tw-green-800-200)]` CSS variable class (not a
+        // plain `stroke-green-800` class) because `base_diagram.yaml`
+        // configures inverted dark-mode shades.
         assert!(
             ix_halo_classes.contains("green-800"),
             "Expected halo classes to reference green-800, got: {ix_halo_classes}"
@@ -6134,63 +6175,8 @@ fn test_same_rank_edge_to_protrusion_clears_arrow_head() {
     }
 }
 
-/// Regression test for a bug where a same-rank edge's arrow-head-clearance
-/// `from_protrusion`/`to_protrusion` (sized to clear the arrow head at the
-/// real node, tens of pixels) leaked into its lone spacer waypoint's own
-/// `entry_protrusion`/`exit_protrusion` (meant to be a small stub past a real
-/// spacer's boundary), extending the path's waypoint far past the
-/// `edge_description_container`'s box or the crossing spacer's tiny footprint
-/// and back, producing a spurious double bend / detour.
-///
-/// Affects both the owning edge's own description-contact "spacer"
-/// (`edge_dep_client_server__0`, `edge_dep_server_proc_1_proc_2__0`) and a
-/// crossing edge's real spacer leaf (`edge_dep_server_proc_1_proc_2__1`) --
-/// in all three cases the spacer's own entry/exit protrusion must stay well
-/// below the node-endpoint protrusion it must not be confused with.
-#[test]
-fn test_same_rank_edge_spacer_protrusion_not_inflated_by_node_protrusion() {
-    for svg_elements in
-        build_svg_elements_for_diagram(INPUT_DIAGRAM_0057_INTERACTION_HALO_WITH_DESC_CYCLIC)
-    {
-        for edge_id in [
-            "edge_dep_client_server__0",
-            "edge_dep_server_proc_1_proc_2__0",
-            "edge_dep_server_proc_1_proc_2__1",
-        ] {
-            let edge_info = svg_elements
-                .svg_edge_infos
-                .iter()
-                .find(|e| e.edge_id.as_str() == edge_id)
-                .unwrap_or_else(|| panic!("Expected edge {edge_id}"));
-            let params = &edge_info.ortho_protrusion_params;
-            let spacer_prot = params
-                .spacer_protrusions
-                .first()
-                .unwrap_or_else(|| panic!("Expected a spacer waypoint for edge {edge_id}"));
-
-            assert!(
-                spacer_prot.entry_protrusion < params.from_protrusion,
-                "edge {edge_id} spacer entry_protrusion {:.2} should be well below \
-                 from_protrusion {:.2} (not leaked from the node-endpoint arrow-head floor)",
-                spacer_prot.entry_protrusion,
-                params.from_protrusion,
-            );
-            assert!(
-                spacer_prot.exit_protrusion < params.to_protrusion,
-                "edge {edge_id} spacer exit_protrusion {:.2} should be well below \
-                 to_protrusion {:.2} (not leaked from the node-endpoint arrow-head floor)",
-                spacer_prot.exit_protrusion,
-                params.to_protrusion,
-            );
-        }
-    }
-}
-
 /// Regression test for a bug where a same-rank crossing edge's path still cut
-/// through its `edge_description_container`'s bounding rect, even after the
-/// entry/exit-protrusion leak (see
-/// `test_same_rank_edge_spacer_protrusion_not_inflated_by_node_protrusion`)
-/// was fixed.
+/// through its `edge_description_container`'s bounding rect.
 ///
 /// The crossing spacer's entry/exit were resolved via the direction-oblivious
 /// generic `EdgeSpacerCoordinatesCalculator::calculate`, which always treats
