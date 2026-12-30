@@ -6,7 +6,10 @@ use disposition_ir_model::{
     layout::{NodeLayout, NodeLayouts},
     node::{NodeFace, NodeId, NodeInbuilt, NodeRank},
 };
-use disposition_model_common::{Id, RankDir};
+use disposition_model_common::{
+    edge::{ARC_RADIUS, TO_PROTRUSION_MIN_PX},
+    Id, RankDir,
+};
 use disposition_taffy_model::{
     taffy::{self, style::FlexDirection, AlignSelf, LengthPercentageAuto, Size, Style, TaffyTree},
     EdgeGridRouterTaffyNode, TaffyNodeCtx, TaffyNodeKind,
@@ -18,6 +21,14 @@ use super::{
     taffy_build_ctx::TaffyBuildCtx, taffy_build_state::TaffyBuildState,
     taffy_container_builder::flex_direction_invert,
 };
+
+pub(crate) use self::u_turn_container_ids::UTurnContainerIds;
+
+use self::{edge_grid_router_edge::EdgeGridRouterEdge, edge_grid_row_group::EdgeGridRowGroup};
+
+mod edge_grid_router_edge;
+mod edge_grid_row_group;
+mod u_turn_container_ids;
 
 /// Pixels between each end of an `EdgeGridRouter` and its nearest row, which
 /// keeps bends clear of arrow heads.
@@ -50,19 +61,32 @@ pub(crate) enum EdgeGridLevel<'level> {
     },
 }
 
-/// Inserts an `EdgeGridRouter` leaf into each rank gap that orthogonal edges
+/// Inserts `EdgeGridRouter` leaves into each rank gap that orthogonal edges
 /// cross.
 ///
-/// Each router reserves one row for each crossing edge, so the gap between two
-/// ranks grows with the number of edges crossing the gap. The rows are assigned
-/// to edges after layout.
+/// Each router reserves one row for each edge, so the gap between two ranks
+/// grows with the number of edges crossing the gap. The rows are assigned to
+/// edges after layout.
+///
+/// A gap with description containers is laid out from one rank to the next as
+/// follows, so that U shaped edges and their descriptions stay next to their
+/// nodes:
+///
+/// 1. Router for the U shaped edges of the first rank.
+/// 2. Descriptions of the U shaped edges of the first rank.
+/// 3. Descriptions of edges between ranks.
+/// 4. Router for edges between ranks.
+/// 5. Descriptions of the U shaped edges of the next rank.
+/// 6. Router for the U shaped edges of the next rank.
+///
+/// Routers that don't have a description container between them are one router.
 ///
 /// Gap positions are numbered from `0`, the position before the first rank, to
 /// `ranks.len()`, the position after the last rank.
 pub(crate) struct EdgeGridRouterBuilder;
 
 impl EdgeGridRouterBuilder {
-    /// Creates the router leaves for one level, and appends each leaf to
+    /// Creates the router leaves for one level, and inserts each leaf into
     /// `position_to_container_ids` so that the leaf is interleaved between
     /// the rank containers.
     ///
@@ -72,8 +96,8 @@ impl EdgeGridRouterBuilder {
     ///   order, e.g. `[NodeRank::new(0), NodeRank::new(1)]`.
     /// * `rank_flex_direction`: flex direction of each rank container, e.g.
     ///   `FlexDirection::Row` when ranks are stacked top to bottom.
-    /// * `container_ids_after_router`: description containers that stay after
-    ///   the router in the same gap.
+    /// * `u_turn_container_ids`: description containers of U shaped edges at
+    ///   this level.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn build(
         ctx: TaffyBuildCtx<'_>,
@@ -82,13 +106,46 @@ impl EdgeGridRouterBuilder {
         ranks: &[NodeRank],
         rank_flex_direction: FlexDirection,
         position_to_container_ids: &mut BTreeMap<Option<NodeRank>, Vec<taffy::NodeId>>,
-        container_ids_after_router: &[taffy::NodeId],
+        u_turn_container_ids: &UTurnContainerIds,
     ) {
         if ranks.is_empty() {
             return;
         }
 
-        let mut position_to_edge_ids: BTreeMap<usize, Vec<EdgeId<'static>>> = BTreeMap::new();
+        let mut position_to_edges = Self::position_to_edges(ctx, level, ranks);
+        (0..=ranks.len()).for_each(|position| {
+            let rank_below = position.checked_sub(1).map(|index| ranks[index]);
+            let edges = position_to_edges.remove(&position).unwrap_or_default();
+            let container_ids = position_to_container_ids
+                .get(&rank_below)
+                .cloned()
+                .unwrap_or_default();
+            if edges.is_empty() && container_ids.is_empty() {
+                return;
+            }
+
+            let container_ids = Self::build_gap(
+                ctx,
+                state,
+                level,
+                rank_below,
+                rank_flex_direction,
+                &edges,
+                container_ids,
+                u_turn_container_ids,
+            );
+            position_to_container_ids.insert(rank_below, container_ids);
+        });
+    }
+
+    /// Returns the edges that cross each gap position at `level`.
+    fn position_to_edges(
+        ctx: TaffyBuildCtx<'_>,
+        level: EdgeGridLevel<'_>,
+        ranks: &[NodeRank],
+    ) -> BTreeMap<usize, Vec<EdgeGridRouterEdge>> {
+        let mut position_to_edges: BTreeMap<usize, Vec<EdgeGridRouterEdge>> = BTreeMap::new();
+        let face_forward = EdgeFaceAssigner::forward_faces(ctx.render_options.rank_dir).0;
         ctx.edge_groups
             .iter()
             .for_each(|(edge_group_id, edge_group)| {
@@ -98,55 +155,185 @@ impl EdgeGridRouterBuilder {
                     .for_each(|(edge_index, edge)| {
                         let edge_id = EdgeIdGenerator::generate(edge_group_id, edge_index);
                         let positions = Self::edge_positions(ctx, level, ranks, &edge_id, edge);
+                        if positions.is_empty() {
+                            return;
+                        }
+                        let row_group = ctx
+                            .edge_face_assignments
+                            .get(&edge_id)
+                            .and_then(|assignment| {
+                                let face_from = assignment.from_face?;
+                                let face_to = assignment.to_face.unwrap_or(face_from);
+                                (face_from == face_to).then_some(face_from)
+                            })
+                            .map_or(EdgeGridRowGroup::Crossing, |face| {
+                                if face == face_forward {
+                                    EdgeGridRowGroup::UTurnAfterRank
+                                } else {
+                                    EdgeGridRowGroup::UTurnBeforeRank
+                                }
+                            });
                         positions.for_each(|position| {
-                            position_to_edge_ids
+                            let router_edge = EdgeGridRouterEdge {
+                                edge_id: edge_id.clone(),
+                                node_id_from: edge.from.clone(),
+                                node_id_to: edge.to.clone(),
+                                row_group,
+                            };
+                            position_to_edges
                                 .entry(position)
                                 .or_default()
-                                .push(edge_id.clone());
+                                .push(router_edge);
                         });
                     });
             });
 
+        position_to_edges
+    }
+
+    /// Returns the items of one gap position, which are the description
+    /// containers and new router leaves in layout order.
+    #[allow(clippy::too_many_arguments)]
+    fn build_gap(
+        ctx: TaffyBuildCtx<'_>,
+        state: &mut TaffyBuildState<'_>,
+        level: EdgeGridLevel<'_>,
+        rank_below: Option<NodeRank>,
+        rank_flex_direction: FlexDirection,
+        edges: &[EdgeGridRouterEdge],
+        container_ids: Vec<taffy::NodeId>,
+        u_turn_container_ids: &UTurnContainerIds,
+    ) -> Vec<taffy::NodeId> {
+        let UTurnContainerIds {
+            before_rank,
+            after_rank,
+        } = u_turn_container_ids;
+        let (containers_after_rank, containers_other): (Vec<_>, Vec<_>) = container_ids
+            .into_iter()
+            .partition(|id| after_rank.contains(id));
+        let (containers_before_rank, containers_between): (Vec<_>, Vec<_>) = containers_other
+            .into_iter()
+            .partition(|id| before_rank.contains(id));
+        let edges_in = |row_group: EdgeGridRowGroup| {
+            edges
+                .iter()
+                .filter(|edge| edge.row_group == row_group)
+                .collect::<Vec<_>>()
+        };
+        let edges_u_turn_after_rank = edges_in(EdgeGridRowGroup::UTurnAfterRank);
+        let edges_crossing = edges_in(EdgeGridRowGroup::Crossing);
+        let edges_u_turn_before_rank = edges_in(EdgeGridRowGroup::UTurnBeforeRank);
+
+        // Rows for edges between ranks that step around the descriptions of U
+        // shaped edges, next to the node that the edges share.
+        let detour_count = |edges_u_turn: &[&EdgeGridRouterEdge]| {
+            edges_crossing
+                .iter()
+                .filter(|edge| edges_u_turn.iter().any(|u_turn| edge.shares_node(u_turn)))
+                .count()
+        };
+        let detour_count_after_rank = detour_count(&edges_u_turn_after_rank);
+        let detour_count_before_rank = detour_count(&edges_u_turn_before_rank);
+
+        let edge_grid_size = ctx.render_options.edge_grid_size_effective();
+        let mut items = Vec::new();
+        let mut edges_pending: Vec<&EdgeGridRouterEdge> = Vec::new();
+        let mut router_push =
+            |items: &mut Vec<taffy::NodeId>, edges: &mut Vec<&EdgeGridRouterEdge>, length| {
+                if edges.is_empty() {
+                    return;
+                }
+                let edge_ids = edges.drain(..).map(|edge| edge.edge_id.clone()).collect();
+                let router_id = Self::router_build(
+                    state,
+                    level,
+                    rank_below,
+                    rank_flex_direction,
+                    edge_ids,
+                    length,
+                );
+                items.push(router_id);
+            };
+
+        // === Before the rank gap's middle === //
+        edges_pending.extend(edges_u_turn_after_rank);
+        if !containers_after_rank.is_empty() {
+            let length = Self::length_beside_box(
+                edges_pending.len(),
+                detour_count_after_rank,
+                edge_grid_size,
+            );
+            router_push(&mut items, &mut edges_pending, length);
+            items.extend(containers_after_rank);
+        }
+
+        // === Middle of the rank gap === //
+        if !containers_between.is_empty() {
+            let length = Self::length_needed(edges_pending.len(), edge_grid_size);
+            router_push(&mut items, &mut edges_pending, length);
+            items.extend(containers_between);
+        }
+        edges_pending.extend(edges_crossing);
+
+        // === After the rank gap's middle === //
+        if containers_before_rank.is_empty() {
+            edges_pending.extend(edges_u_turn_before_rank);
+            let length = Self::length_needed(edges_pending.len(), edge_grid_size);
+            router_push(&mut items, &mut edges_pending, length);
+        } else {
+            let length = Self::length_needed(edges_pending.len(), edge_grid_size);
+            router_push(&mut items, &mut edges_pending, length);
+            items.extend(containers_before_rank);
+            edges_pending.extend(edges_u_turn_before_rank);
+            let length = Self::length_beside_box(
+                edges_pending.len(),
+                detour_count_before_rank,
+                edge_grid_size,
+            );
+            router_push(&mut items, &mut edges_pending, length);
+        }
+
+        items
+    }
+
+    /// Creates one router leaf.
+    fn router_build(
+        state: &mut TaffyBuildState<'_>,
+        level: EdgeGridLevel<'_>,
+        rank_below: Option<NodeRank>,
+        rank_flex_direction: FlexDirection,
+        edge_ids: Vec<EdgeId<'static>>,
+        length: f32,
+    ) -> taffy::NodeId {
         let layout_id: Id<'static> = match level {
             EdgeGridLevel::Inbuilt { node_inbuilt, .. } => node_inbuilt.id(),
             EdgeGridLevel::Container { node_id } => AsRef::<Id<'static>>::as_ref(node_id).clone(),
         };
-        let edge_grid_size = ctx.render_options.edge_grid_size_effective();
+        let style = Self::router_style(rank_flex_direction, length);
+        let taffy_node_id = state
+            .taffy_tree
+            .new_leaf(style)
+            .expect("`TaffyTree::new_leaf` should be infallible.");
 
-        position_to_edge_ids
-            .into_iter()
-            .for_each(|(position, edge_ids)| {
-                let length = Self::length_needed(edge_ids.len(), edge_grid_size);
-                let style = Self::router_style(rank_flex_direction, length);
-                let taffy_node_id = state
-                    .taffy_tree
-                    .new_leaf(style)
-                    .expect("`TaffyTree::new_leaf` should be infallible.");
+        let container_id = NodeId::from(layout_id);
+        let taffy_node_kind = TaffyNodeKind::EdgeGridRouter {
+            container_id,
+            rank_below,
+        };
+        state
+            .taffy_id_to_kind
+            .insert(taffy_node_id, taffy_node_kind);
 
-                let rank_below = position.checked_sub(1).map(|index| ranks[index]);
-                let container_id = NodeId::from(layout_id.clone());
-                let taffy_node_kind = TaffyNodeKind::EdgeGridRouter {
-                    container_id,
-                    rank_below,
-                };
-                state
-                    .taffy_id_to_kind
-                    .insert(taffy_node_id, taffy_node_kind);
-                let container_ids = position_to_container_ids.entry(rank_below).or_default();
-                container_ids.push(taffy_node_id);
-                // The sort is stable, so this only moves containers past the
-                // router.
-                container_ids.sort_by_key(|id| container_ids_after_router.contains(id));
+        let edge_grid_router_taffy_node = EdgeGridRouterTaffyNode {
+            taffy_node_id,
+            edge_ids,
+            center_offset: 0.0,
+        };
+        state
+            .edge_grid_router_taffy_nodes
+            .push(edge_grid_router_taffy_node);
 
-                let edge_grid_router_taffy_node = EdgeGridRouterTaffyNode {
-                    taffy_node_id,
-                    edge_ids,
-                    center_offset: 0.0,
-                };
-                state
-                    .edge_grid_router_taffy_nodes
-                    .push(edge_grid_router_taffy_node);
-            });
+        taffy_node_id
     }
 
     /// Overlaps the flex `gap` around each router among `sibling_ids`, the
@@ -240,6 +427,15 @@ impl EdgeGridRouterBuilder {
     fn length_needed(edge_count: usize, edge_grid_size: f32) -> f32 {
         let rows_after_first = edge_count.saturating_sub(1) as f32;
         2.0 * EDGE_GRID_END_MARGIN + rows_after_first * edge_grid_size
+    }
+
+    /// Returns the pixels needed by a router next to a description box.
+    ///
+    /// The router has a margin next to the node, which includes the rounded
+    /// corner of a turn, and one row of space between its last row and the box.
+    fn length_beside_box(edge_count: usize, detour_count: usize, edge_grid_size: f32) -> f32 {
+        let rows = (edge_count + detour_count) as f32;
+        TO_PROTRUSION_MIN_PX + ARC_RADIUS + rows * edge_grid_size
     }
 
     /// Shortens a router by the `gap` that is added to it.

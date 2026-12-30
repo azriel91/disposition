@@ -230,6 +230,8 @@ ThingsContainer:          # or TagsContainer / ProcessesContainer / wrapper_node
 
 The router is as long as `2 * 11 + (rows - 1) * edge_grid_size` px along the rank axis, where the 11 px at each end keeps bends clear of arrow heads. It stretches across its parent on the cross axis.
 
+A gap with descriptions of U-shaped edges has up to three routers, so that each description is next to its edge's nodes. The router between a rank and the descriptions of the rank's U-shaped edges is `TO_PROTRUSION_MIN_PX + ARC_RADIUS + rows * edge_grid_size` px long. See [U-Shaped Edges](edge_descriptions.md#u-shaped-edges) for the order of the items.
+
 A router sits in one of three places:
 
 - **Between two items**: the space between the items is the larger of the flex `gap` and the router's length.

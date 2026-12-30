@@ -74,6 +74,7 @@ use crate::input_ir_rt::{
     INPUT_DIAGRAM_0066_SELF_LOOPS_WITH_EDGE_DESCRIPTIONS,
     INPUT_DIAGRAM_0067_U_SHAPED_EDGE_DESCRIPTIONS_FROM_ADJACENT_RANKS,
     INPUT_DIAGRAM_0068_EDGE_BETWEEN_RANKS_PAST_EDGE_DESCRIPTION,
+    INPUT_DIAGRAM_0069_SELF_LOOP_STAYS_NEXT_TO_NODE,
 };
 
 /// Helper: build `SvgElements` from the example IR fixture.
@@ -6837,6 +6838,210 @@ fn test_edges_do_not_cross_descriptions_in_rank_gaps() {
                         length_last >= ARROW_HEAD_CLEARANCE_MIN,
                         "{rank_dir}: the last stretch of {edge_id} is {length_last} px; \
                          path: {path_d}",
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A self loop and its description are drawn next to the node, before the
+/// edges and descriptions that lead to the next rank.
+#[test]
+fn test_self_loop_and_description_stay_next_to_node() {
+    /// Pixels from the node to the far side of the self loop's description.
+    const PROTRUSION_MAX: f32 = 80.0;
+
+    for rank_dir in [
+        "top_to_bottom",
+        "bottom_to_top",
+        "left_to_right",
+        "right_to_left",
+    ] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0069_SELF_LOOP_STAYS_NEXT_TO_NODE}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            let self_loop_id = "edge_dep_config_config__0";
+            let points_of = |edge_id: &str| {
+                let edge = svg_elements
+                    .svg_edge_infos
+                    .iter()
+                    .find(|edge_info| edge_info.edge_id.as_str() == edge_id)
+                    .expect("Expected edge to exist.");
+                parse_path_endpoints(&edge.path_d)
+            };
+            let description_of = |edge_id: &str| {
+                svg_elements
+                    .edge_description_infos
+                    .iter()
+                    .find(|description| description.edge_id.as_str() == edge_id)
+                    .expect("Expected description to exist.")
+            };
+            let node = svg_elements
+                .svg_node_infos
+                .iter()
+                .find(|node_info| node_info.node_id.as_str() == "t_config")
+                .expect("Expected node to exist.");
+            let self_loop = points_of(self_loop_id);
+            let self_loop_description = description_of(self_loop_id);
+
+            // The description's far side from the node, along the rank axis.
+            let protrusion = match rank_dir {
+                "top_to_bottom" => {
+                    self_loop_description.y + self_loop_description.height
+                        - (node.y + node.height_collapsed)
+                }
+                "bottom_to_top" => node.y - self_loop_description.y,
+                "left_to_right" => {
+                    self_loop_description.x + self_loop_description.width - (node.x + node.width)
+                }
+                _ => node.x - self_loop_description.x,
+            };
+            // Boxes are wide along the rank axis in horizontal diagrams.
+            let protrusion_max = match rank_dir {
+                "top_to_bottom" | "bottom_to_top" => PROTRUSION_MAX,
+                _ => PROTRUSION_MAX + self_loop_description.width,
+            };
+            assert!(
+                protrusion > 0.0 && protrusion <= protrusion_max,
+                "{rank_dir}: the self loop's description reaches {protrusion} px from its node",
+            );
+
+            for edge in &svg_elements.svg_edge_infos {
+                let edge_id = edge.edge_id.as_str();
+                let points = parse_path_endpoints(&edge.path_d);
+                for description in &svg_elements.edge_description_infos {
+                    // An edge between ranks is threaded through its
+                    // description.
+                    if description.edge_id == edge.edge_id {
+                        continue;
+                    }
+                    let is_crossed = points.windows(2).any(|segment| {
+                        let (start, end) = (segment[0], segment[1]);
+                        start.0.min(end.0) < description.x + description.width - 1.0
+                            && start.0.max(end.0) > description.x + 1.0
+                            && start.1.min(end.1) < description.y + description.height - 1.0
+                            && start.1.max(end.1) > description.y + 1.0
+                    });
+                    assert!(
+                        !is_crossed,
+                        "{rank_dir}: {edge_id} crosses the description of {}; path: {}",
+                        description.edge_id.as_str(),
+                        edge.path_d,
+                    );
+                }
+
+                if edge_id == self_loop_id {
+                    continue;
+                }
+                let crosses_self_loop = points.windows(2).any(|segment| {
+                    self_loop.windows(2).any(|loop_segment| {
+                        let range = |a: f32, b: f32| (a.min(b), a.max(b));
+                        let (x_a, x_b) = (
+                            range(segment[0].0, segment[1].0),
+                            range(loop_segment[0].0, loop_segment[1].0),
+                        );
+                        let (y_a, y_b) = (
+                            range(segment[0].1, segment[1].1),
+                            range(loop_segment[0].1, loop_segment[1].1),
+                        );
+                        x_a.0 < x_b.1 - 1.0
+                            && x_a.1 > x_b.0 + 1.0
+                            && y_a.0 < y_b.1 + 1.0
+                            && y_a.1 > y_b.0 - 1.0
+                    })
+                });
+                assert!(
+                    !crosses_self_loop,
+                    "{rank_dir}: {edge_id} crosses the self loop; path: {}",
+                    edge.path_d,
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn test_self_loop_stays_short_beside_a_curved_loop() {
+    /// Pixels from the node to the turn of the orthogonal self loop.
+    const LOOP_LENGTH_MAX: f32 = 32.0;
+
+    for rank_dir in [
+        "top_to_bottom",
+        "bottom_to_top",
+        "left_to_right",
+        "right_to_left",
+    ] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0066_SELF_LOOPS_WITH_EDGE_DESCRIPTIONS}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            let edge = svg_elements
+                .svg_edge_infos
+                .iter()
+                .find(|edge_info| edge_info.edge_id.as_str() == "edge_dep__t_a__t_a__0")
+                .expect("Expected edge to exist.");
+            let node = svg_elements
+                .svg_node_infos
+                .iter()
+                .find(|node_info| node_info.node_id.as_str() == "t_a")
+                .expect("Expected node to exist.");
+            let loop_length = parse_path_endpoints(&edge.path_d)
+                .into_iter()
+                .map(|(x, y)| match rank_dir {
+                    "top_to_bottom" => y - (node.y + node.height_collapsed),
+                    "bottom_to_top" => node.y - y,
+                    "left_to_right" => x - (node.x + node.width),
+                    _ => node.x - x,
+                })
+                .fold(0.0, f32::max);
+
+            assert!(
+                loop_length > 0.0 && loop_length <= LOOP_LENGTH_MAX,
+                "{rank_dir}: the self loop reaches {loop_length} px from its node; path: {}",
+                edge.path_d,
+            );
+        }
+    }
+}
+
+#[test]
+fn test_u_shaped_edge_description_does_not_cover_edge_labels() {
+    for rank_dir in [
+        "top_to_bottom",
+        "bottom_to_top",
+        "left_to_right",
+        "right_to_left",
+    ] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0069_SELF_LOOP_STAYS_NEXT_TO_NODE}\n\
+             edge_labels:\n  \
+               edge_dep_config_config__0: {{ from: \"loop start\", to: \"loop end\" }}\n  \
+               edge_dep_config_api__0: {{ from: \"settings\", to: \"read\" }}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            let labels = svg_elements.edge_label_infos.iter().flat_map(|label_info| {
+                [&label_info.from_label, &label_info.to_label]
+                    .into_iter()
+                    .flatten()
+                    .filter(|label| !label.text_spans.is_empty())
+            });
+            for label in labels {
+                for description in &svg_elements.edge_description_infos {
+                    let is_covered = label.x < description.x + description.width - 1.0
+                        && description.x < label.x + label.width - 1.0
+                        && label.y < description.y + description.height - 1.0
+                        && description.y < label.y + label.height - 1.0;
+                    assert!(
+                        !is_covered,
+                        "{rank_dir}: the description of {} covers a label at ({}, {})",
+                        description.edge_id.as_str(),
+                        label.x,
+                        label.y,
                     );
                 }
             }

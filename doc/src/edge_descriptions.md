@@ -103,16 +103,30 @@ interleaved between rank containers in that gap, and stacks its boxes along the 
 A self loop's description is placed the same way, for every edge curvature. The divergent ancestor
 at both ends of a self loop is the looping node.
 
+A rank gap is laid out in this order, from one rank to the next, so that each description is next
+to the nodes of its edge:
+
+1. Router for the U-shaped edges of the first rank.
+2. Descriptions of the U-shaped edges of the first rank.
+3. Descriptions of edges between ranks.
+4. Router for edges between ranks.
+5. Descriptions of the U-shaped edges of the next rank.
+6. Router for the U-shaped edges of the next rank.
+
+Routers that don't have a description container between them are one router.
+
 The boxes are positioned after layout by `EdgeGridDescPlacer`, as part of orthogonal edge routing.
-Along the cross axis, each box is centred on its edge's turn, within the box's container. Along the
-rank axis, the rows and boxes in a gap are stacked in this order:
+Along the cross axis, each box is centred on its edge's turn, within the box's container.
 
-1. Rows before the boxes, including those of U-shaped edges from the rank before the gap.
-2. Description boxes.
-3. Rows after the boxes, including those of U-shaped edges from the rank after the gap.
+Along the rank axis, the boxes of a container and the rows of their U-shaped edges are moved as near
+to the nodes as there is room for:
 
-No U-shaped edge's leg reaches a box, because every box is past the row that the edge turns on.
-The edge path is not threaded through the box.
+- The first row stays `TO_PROTRUSION_MIN_PX + ARC_RADIUS` from the edge's node, for an arrow head.
+- A box is not moved over a node, an edge label, a description of an edge that is not U-shaped, or a
+  curved U-shaped edge.
+
+The row that a U-shaped edge turns on is between the node and the box, so the edge's legs don't
+reach the box. The edge path is not threaded through the box.
 
 Orthogonal edges between ranks are routed around the boxes:
 

@@ -3,46 +3,31 @@ use super::{
     COORDINATE_EPSILON,
 };
 
-/// Finds the columns that edges take past the description boxes of a rank gap.
+/// Finds the columns that edges take past description boxes.
 #[derive(Clone, Debug)]
 pub(super) struct EdgeGridDetour {
-    /// Cross axis stretches that a column may not be within, one for each
-    /// description box, including the clearance on either side.
-    blocked: Vec<EdgeGridAxisRange>,
-    /// Columns already used in the gap.
+    /// Columns already used by edges.
     columns_taken: Vec<f32>,
-    /// Minimum pixels between columns, e.g. `5.0`.
+    /// Minimum pixels between columns, and between a column and a box, e.g.
+    /// `5.0`.
     edge_grid_size: f32,
 }
 
 impl EdgeGridDetour {
-    /// Returns a finder for a gap with boxes across `box_crosses`.
-    pub(super) fn new(
-        edge_grid_size: f32,
-        box_crosses: impl Iterator<Item = EdgeGridAxisRange>,
-        columns_taken: Vec<f32>,
-    ) -> Self {
-        let blocked = box_crosses
-            .map(|cross| {
-                let start = cross.start - edge_grid_size;
-                let end = cross.end + edge_grid_size;
-                EdgeGridAxisRange { start, end }
-            })
-            .collect();
-
+    /// Returns a finder that avoids `columns_taken`.
+    pub(super) fn new(edge_grid_size: f32, columns_taken: Vec<f32>) -> Self {
         Self {
-            blocked,
             columns_taken,
             edge_grid_size,
         }
     }
 
-    /// Returns whether a column can pass the boxes.
-    pub(super) fn is_clear(&self, column: f32) -> bool {
-        self.blocked.iter().all(|blocked| {
-            column <= blocked.start + COORDINATE_EPSILON
-                || column >= blocked.end - COORDINATE_EPSILON
-        })
+    /// Returns whether a column can pass boxes that stretch across `crosses`.
+    pub(super) fn is_clear(&self, column: f32, crosses: &[EdgeGridAxisRange]) -> bool {
+        let clearance = self.edge_grid_size - COORDINATE_EPSILON;
+        crosses
+            .iter()
+            .all(|cross| column <= cross.start - clearance || column >= cross.end + clearance)
     }
 
     /// Returns the column past the boxes for each request, parallel to
@@ -50,35 +35,62 @@ impl EdgeGridDetour {
     ///
     /// Each column adds the least length to its edge, and is `None` when there
     /// is not a clear column within the diagram. Edges that go around the same
-    /// side keep their order, so that they nest without crossing.
-    pub(super) fn columns_take(&mut self, requests: &[EdgeGridDetourRequest]) -> Vec<Option<f32>> {
+    /// boxes on the same side keep their order, so that they nest without
+    /// crossing.
+    ///
+    /// # Parameters
+    ///
+    /// * `zone_crosses`: cross axis stretches of the boxes in each zone.
+    pub(super) fn columns_take(
+        &mut self,
+        requests: &[EdgeGridDetourRequest],
+        zone_crosses: &[Vec<EdgeGridAxisRange>],
+    ) -> Vec<Option<f32>> {
         let mut columns = requests
             .iter()
-            .map(|request| self.column_take(request))
+            .map(|request| {
+                let crosses = request
+                    .zone_indices
+                    .iter()
+                    .flat_map(|&zone_index| zone_crosses[zone_index].iter().copied())
+                    .collect::<Vec<_>>();
+                self.column_take(request, &crosses)
+            })
             .collect::<Vec<_>>();
 
-        [true, false].into_iter().for_each(|is_side_low| {
-            let mut request_indices = (0..requests.len())
-                .filter(|&index| {
-                    columns[index].is_some_and(|column| {
-                        (column < requests[index].column_middle()) == is_side_low
-                    })
+        let is_side_low = |index: usize, columns: &[Option<f32>]| {
+            columns[index].map(|column| column < requests[index].column_middle())
+        };
+        let mut indices_sorted = (0..requests.len()).collect::<Vec<_>>();
+        indices_sorted.sort_by(|&a, &b| {
+            requests[a]
+                .column_middle()
+                .total_cmp(&requests[b].column_middle())
+        });
+        let mut indices_done = Vec::new();
+        indices_sorted.iter().for_each(|&index| {
+            if indices_done.contains(&index) {
+                return;
+            }
+            let side_low = is_side_low(index, &columns);
+            let indices_group = indices_sorted
+                .iter()
+                .copied()
+                .filter(|&other| {
+                    requests[other].zone_indices == requests[index].zone_indices
+                        && is_side_low(other, &columns) == side_low
                 })
                 .collect::<Vec<_>>();
-            request_indices.sort_by(|&a, &b| {
-                requests[a]
-                    .column_middle()
-                    .total_cmp(&requests[b].column_middle())
-            });
-            let mut columns_side = request_indices
+            let mut columns_group = indices_group
                 .iter()
-                .filter_map(|&index| columns[index])
+                .filter_map(|&other| columns[other])
                 .collect::<Vec<_>>();
-            columns_side.sort_by(f32::total_cmp);
-            request_indices
-                .into_iter()
-                .zip(columns_side)
-                .for_each(|(index, column)| columns[index] = Some(column));
+            columns_group.sort_by(f32::total_cmp);
+            indices_group
+                .iter()
+                .zip(columns_group)
+                .for_each(|(&other, column)| columns[other] = Some(column));
+            indices_done.extend(indices_group);
         });
 
         columns
@@ -86,7 +98,11 @@ impl EdgeGridDetour {
 
     /// Returns the column past the boxes that adds the least length to one
     /// edge, and marks the column as used.
-    fn column_take(&mut self, request: &EdgeGridDetourRequest) -> Option<f32> {
+    fn column_take(
+        &mut self,
+        request: &EdgeGridDetourRequest,
+        crosses: &[EdgeGridAxisRange],
+    ) -> Option<f32> {
         let edge_grid_size = self.edge_grid_size;
         let step_count = self.columns_taken.len() + 1;
         let distance_min = edge_grid_size - COORDINATE_EPSILON;
@@ -94,17 +110,16 @@ impl EdgeGridDetour {
             (column - request.column_low).abs() + (column - request.column_high).abs()
         };
 
-        let column = self
-            .blocked
+        let column = crosses
             .iter()
-            .flat_map(|blocked| {
-                (0..step_count).flat_map(move |step| {
+            .flat_map(|cross| {
+                (1..=step_count).flat_map(move |step| {
                     let offset = step as f32 * edge_grid_size;
-                    [blocked.start - offset, blocked.end + offset]
+                    [cross.start - offset, cross.end + offset]
                 })
             })
             // A column at the very edge of the diagram would be clipped.
-            .filter(|&column| column >= edge_grid_size && self.is_clear(column))
+            .filter(|&column| column >= edge_grid_size && self.is_clear(column, crosses))
             .filter(|&column| {
                 self.columns_taken
                     .iter()

@@ -3,7 +3,9 @@ use disposition_taffy_model::{taffy::TaffyTree, TaffyNodeCtx};
 
 use crate::TaffyNodeAbsoluteCoordinatesCalculator;
 
-use super::{edge_grid_axis_range::EdgeGridAxisRange, EdgeGridRouter};
+use super::{
+    edge_grid_axis_range::EdgeGridAxisRange, edge_grid_obstacle::EdgeGridObstacle, EdgeGridRouter,
+};
 
 /// Position of a `taffy` node after layout, in `(cross, rank)` coordinates.
 #[derive(Clone, Copy, Debug)]
@@ -24,11 +26,22 @@ impl EdgeGridNodeArea {
         let layout = taffy_tree.layout(taffy_node_id).ok()?;
         let coordinates =
             TaffyNodeAbsoluteCoordinatesCalculator::calculate(taffy_tree, taffy_node_id, layout);
-        let start = (coordinates.x, coordinates.y);
-        let end = (
-            coordinates.x + layout.size.width,
-            coordinates.y + layout.size.height,
-        );
+        let obstacle = EdgeGridObstacle {
+            x: coordinates.x,
+            y: coordinates.y,
+            width: layout.size.width,
+            height: layout.size.height,
+        };
+
+        let node_area = Self::from_obstacle(rank_dir, &obstacle);
+
+        Some(node_area)
+    }
+
+    /// Returns the area that an obstacle covers.
+    pub(super) fn from_obstacle(rank_dir: RankDir, obstacle: &EdgeGridObstacle) -> Self {
+        let start = (obstacle.x, obstacle.y);
+        let end = (obstacle.x + obstacle.width, obstacle.y + obstacle.height);
         let (cross_start, rank_start) = EdgeGridRouter::point_to_axes(rank_dir, start);
         let (cross_end, rank_end) = EdgeGridRouter::point_to_axes(rank_dir, end);
         let cross = EdgeGridAxisRange {
@@ -40,6 +53,6 @@ impl EdgeGridNodeArea {
             end: rank_end,
         };
 
-        Some(Self { cross, rank })
+        Self { cross, rank }
     }
 }

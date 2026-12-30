@@ -208,7 +208,7 @@ An edge travels along **columns** (cross axis coordinates), and changes column o
 
 ### Reserving rows (before layout)
 
-`EdgeGridRouterBuilder` inserts one router leaf into each rank gap that edges cross, with one row per crossing edge. See [Edge Grid Routers](taffy_node_hierarchy.md#edge-grid-routers) for the leaf's position and size.
+`EdgeGridRouterBuilder` inserts router leaves into each rank gap that edges cross, with one row per crossing edge. A gap has one router, unless [descriptions of U-shaped edges](edge_descriptions.md#u-shaped-edges) separate its rows. See [Edge Grid Routers](taffy_node_hierarchy.md#edge-grid-routers) for the leaf's position and size.
 
 The builder counts an edge in a gap when the edge is orthogonal, and both of its faces are on the rank axis:
 
@@ -227,6 +227,7 @@ Rows are spaced `RenderOptions::edge_grid_size` apart, which defaults to `5.0`.
 3. Each stretch between two columns picks one of the edge's routers to turn in.
 4. [`EdgeGridColumns::separate`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_grid_router/edge_grid_columns.rs) moves apart columns that would be drawn over each other.
 5. [`EdgeGridRowOrder`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_grid_router/edge_grid_row_order.rs) orders the rows of each router to reduce crossings.
+6. [`EdgeGridDescPlacer`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_grid_router/edge_grid_desc_placer.rs) moves the [descriptions of U-shaped edges](edge_descriptions.md#u-shaped-edges) and their rows next to the nodes, and routes other edges around the descriptions.
 
 The cost of placing one span above another is the number of columns that cross the two spans, plus a large penalty for each pair of columns that would overlap.
 

@@ -7,7 +7,7 @@ use disposition_ir_model::{
     IrDiagram,
 };
 use disposition_model_common::{
-    edge::EdgeCurvature, entity::EntityType, theme::Css, Id, Map, RankDir,
+    edge::EdgeCurvature, entity::EntityType, theme::Css, Id, Map, RankDir, RenderOptions,
 };
 use disposition_svg_model::{
     EdgeGridRowDiagnostic, EdgePathBounds, EdgePathMidpoint, EdgeRoutingDiagnostic,
@@ -28,7 +28,8 @@ use crate::{
     taffy_to_svg_elements_mapper::{
         edge_face_contact_tracker::{EdgeFaceContactTracker, CONTACT_GAP_MIN_PX},
         edge_grid_router::{
-            EdgeGridDesc, EdgeGridEdge, EdgeGridRoute, EdgeGridRouter, EdgeGridRouting,
+            EdgeGridDesc, EdgeGridEdge, EdgeGridObstacle, EdgeGridRoute, EdgeGridRouter,
+            EdgeGridRouting,
         },
         edge_halo_outline_calculator::{EdgeHaloOutlineCalculator, EdgeHaloOutlineRails},
         edge_model::{
@@ -270,6 +271,7 @@ impl SvgEdgeInfosBuilder {
             edge_spacer_taffy_nodes,
             edge_description_taffy_nodes,
             edge_grid_router_taffy_nodes,
+            edge_label_taffy_nodes,
         );
         ortho_protrusions_all
             .iter_mut()
@@ -1683,6 +1685,7 @@ impl SvgEdgeInfosBuilder {
         edge_spacer_taffy_nodes: &EdgeIdToEdgeSpacerTaffyNodes<'id>,
         edge_description_taffy_nodes: &EdgeIdToEdgeDescriptionTaffyNodes<'id>,
         edge_grid_router_taffy_nodes: &[EdgeGridRouterTaffyNode<'id>],
+        edge_label_taffy_nodes: &EdgeIdToEdgeLabelTaffyNodeIds<'id>,
     ) -> EdgeGridRoutesByGroup<'id> {
         let render_options = &ir_diagram.render_options;
         let rank_dir = render_options.rank_dir;
@@ -1772,6 +1775,19 @@ impl SvgEdgeInfosBuilder {
             svg_node_info_map,
             edge_description_taffy_nodes,
         );
+        let curved_u_turn_obstacles = Self::edge_grid_obstacles_curved(
+            render_options,
+            all_pass1_groups,
+            face_offsets_by_node_face,
+            svg_node_info_map,
+        );
+        let mut edge_grid_obstacles = Self::edge_grid_obstacles(
+            svg_node_info_map,
+            taffy_tree,
+            edge_description_taffy_nodes,
+            edge_label_taffy_nodes,
+        );
+        edge_grid_obstacles.extend(curved_u_turn_obstacles);
         let edge_grid_size = render_options.edge_grid_size_effective();
         let EdgeGridRouting {
             routes: edge_grid_routes,
@@ -1782,6 +1798,7 @@ impl SvgEdgeInfosBuilder {
             &edge_grid_edges,
             edge_grid_router_taffy_nodes,
             &edge_grid_descs,
+            &edge_grid_obstacles,
             taffy_tree,
         );
 
@@ -1799,6 +1816,128 @@ impl SvgEdgeInfosBuilder {
             routes_by_group,
             desc_positions,
         }
+    }
+
+    /// Returns the nodes, the edge labels, and the descriptions that stay where
+    /// `taffy` laid them out.
+    fn edge_grid_obstacles<'id>(
+        svg_node_info_map: &SvgNodeInfoByNodeId<'_, 'id>,
+        taffy_tree: &TaffyTree<TaffyNodeCtx>,
+        edge_description_taffy_nodes: &EdgeIdToEdgeDescriptionTaffyNodes<'id>,
+        edge_label_taffy_nodes: &EdgeIdToEdgeLabelTaffyNodeIds<'id>,
+    ) -> Vec<EdgeGridObstacle> {
+        let node_obstacles = svg_node_info_map
+            .values()
+            .map(|node_info| EdgeGridObstacle {
+                x: node_info.x,
+                y: node_info.y,
+                width: node_info.width,
+                height: node_info.height_collapsed,
+            });
+        let desc_taffy_node_ids = edge_description_taffy_nodes
+            .values()
+            .filter(|nodes| nodes.placement != EdgeDescPlacement::BesideUTurn)
+            .map(|nodes| nodes.description_taffy_node_id);
+        // Every edge has label leaves, and only the leaves with text have a
+        // markdown sub-tree.
+        let label_taffy_node_ids = edge_label_taffy_nodes.values().flat_map(|label_ids| {
+            let from_label_taffy_node_id = label_ids
+                .from_label_md_node_taffy_ids
+                .as_ref()
+                .and(label_ids.from_label_taffy_node_id);
+            let to_label_taffy_node_id = label_ids
+                .to_label_md_node_taffy_ids
+                .as_ref()
+                .and(label_ids.to_label_taffy_node_id);
+            [from_label_taffy_node_id, to_label_taffy_node_id]
+                .into_iter()
+                .flatten()
+        });
+        let leaf_obstacles =
+            desc_taffy_node_ids
+                .chain(label_taffy_node_ids)
+                .filter_map(|taffy_node_id| {
+                    let layout = taffy_tree.layout(taffy_node_id).ok()?;
+                    let AbsoluteCoordinates { x, y } =
+                        TaffyNodeAbsoluteCoordinatesCalculator::calculate(
+                            taffy_tree,
+                            taffy_node_id,
+                            layout,
+                        );
+                    let obstacle = EdgeGridObstacle {
+                        x,
+                        y,
+                        width: layout.size.width,
+                        height: layout.size.height,
+                    };
+                    Some(obstacle)
+                });
+
+        node_obstacles.chain(leaf_obstacles).collect()
+    }
+
+    /// Returns the bounds of the curved U shaped edges, which are drawn without
+    /// routers.
+    fn edge_grid_obstacles_curved<'id>(
+        render_options: &RenderOptions,
+        all_pass1_groups: &[EdgeGroupPass1<'_, 'id>],
+        face_offsets_by_node_face: &NodeIdAndFaceToContactPointOffsets<'id>,
+        svg_node_info_map: &SvgNodeInfoByNodeId<'_, 'id>,
+    ) -> Vec<EdgeGridObstacle> {
+        let rank_dir = render_options.rank_dir;
+
+        all_pass1_groups
+            .iter()
+            .flat_map(|group| {
+                group
+                    .pass1_infos
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(edge_index, pass1_info)| {
+                        let edge_curvature = if pass1_info.is_interaction {
+                            render_options.interaction_edge_curvature
+                        } else {
+                            render_options.dependency_edge_curvature
+                        };
+                        let (from_face, to_face) = pass1_info.from_face.zip(pass1_info.to_face)?;
+                        if edge_curvature == EdgeCurvature::Orthogonal || from_face != to_face {
+                            return None;
+                        }
+                        let from_info = *svg_node_info_map.get(&pass1_info.edge.from)?;
+                        let to_info = *svg_node_info_map.get(&pass1_info.edge.to)?;
+                        let face_offset = Self::edge_face_offset(
+                            pass1_info,
+                            group.from_slot_indices[edge_index],
+                            group.to_slot_indices[edge_index],
+                            face_offsets_by_node_face,
+                        );
+                        let ortho_protrusion = OrthoProtrusionParams::default();
+                        let path = EdgePathBuilderPass2::build(
+                            edge_curvature,
+                            rank_dir,
+                            from_info,
+                            to_info,
+                            pass1_info.edge_type,
+                            face_offset,
+                            &[],
+                            &ortho_protrusion,
+                            Some((from_face, to_face)),
+                            None,
+                        );
+                        let bounds = path.bounding_box();
+                        let width = bounds.width();
+                        let height = bounds.height();
+                        let obstacle = EdgeGridObstacle {
+                            x: bounds.x0 as f32,
+                            y: bounds.y0 as f32,
+                            width: width as f32,
+                            height: height as f32,
+                        };
+
+                        Some(obstacle)
+                    })
+            })
+            .collect()
     }
 
     /// Returns the descriptions to be placed beside the turns of U shaped

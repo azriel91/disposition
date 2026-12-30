@@ -21,9 +21,12 @@ use crate::{
 use crate::md_text::md_blocks_parser::MdBlocksParser;
 
 use super::{
-    edge_grid_router_builder::EdgeGridRouterBuilder, edge_spacer_builder::LcaDepthCalculator,
-    md_node_builder::MdNodeBuilder, rank_and_sibling_index_middle::RankAndSiblingIndexMiddle,
-    rank_sibling_inserter::RankSiblingInserter, taffy_build_ctx::TaffyBuildCtx,
+    edge_grid_router_builder::{EdgeGridRouterBuilder, UTurnContainerIds},
+    edge_spacer_builder::LcaDepthCalculator,
+    md_node_builder::MdNodeBuilder,
+    rank_and_sibling_index_middle::RankAndSiblingIndexMiddle,
+    rank_sibling_inserter::RankSiblingInserter,
+    taffy_build_ctx::TaffyBuildCtx,
     taffy_container_builder::flex_direction_invert,
 };
 
@@ -241,7 +244,7 @@ impl EdgeDescriptionBuilder {
             },
         );
 
-        let mut container_ids_after_router = Vec::new();
+        let mut u_turn_container_ids = UTurnContainerIds::default();
         u_turn_to_sorted_descriptions
             .into_iter()
             .for_each(|(u_turn_desc_position, sorted)| {
@@ -265,7 +268,13 @@ impl EdgeDescriptionBuilder {
                     .or_default()
                     .push(container_taffy_node_id);
                 if is_after_rank {
-                    container_ids_after_router.push(container_taffy_node_id);
+                    u_turn_container_ids
+                        .after_rank
+                        .push(container_taffy_node_id);
+                } else {
+                    u_turn_container_ids
+                        .before_rank
+                        .push(container_taffy_node_id);
                 }
             });
 
@@ -273,7 +282,7 @@ impl EdgeDescriptionBuilder {
             edge_description_taffy_nodes,
             position_to_container_ids,
             same_rank_position_to_container_ids,
-            container_ids_after_router,
+            u_turn_container_ids,
         }
     }
 
@@ -831,7 +840,6 @@ pub(crate) struct EdgeDescriptionBuildResult {
     pub(crate) same_rank_position_to_container_ids:
         BTreeMap<RankAndSiblingIndexMiddle, Vec<taffy::NodeId>>,
 
-    /// Containers in `position_to_container_ids` that are interleaved after the
-    /// `EdgeGridRouter` in the same gap.
-    pub(crate) container_ids_after_router: Vec<taffy::NodeId>,
+    /// Containers of the descriptions of U shaped edges.
+    pub(crate) u_turn_container_ids: UTurnContainerIds,
 }

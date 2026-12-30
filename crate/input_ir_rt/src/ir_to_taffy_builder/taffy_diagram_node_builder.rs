@@ -18,7 +18,7 @@ use disposition_taffy_model::{
 
 use super::{
     edge_description_builder::EdgeDescriptionBuilder,
-    edge_grid_router_builder::{EdgeGridLevel, EdgeGridRouterBuilder},
+    edge_grid_router_builder::{EdgeGridLevel, EdgeGridRouterBuilder, UTurnContainerIds},
     edge_spacer_builder::{EdgeSpacerBuilder, TextContentSpacersBuilt},
     md_node_builder::MdNodeBuilder,
     rank_and_sibling_index_middle::RankAndSiblingIndexMiddle,
@@ -447,7 +447,7 @@ impl TaffyDiagramNodeBuilder {
         // the edges at this nesting level, inserting rank spacers into
         // `rank_to_taffy_ids` and accumulating taffy nodes into
         // `nested_edge_taffy_nodes`.
-        let mut container_ids_after_router = Vec::new();
+        let mut u_turn_container_ids = UTurnContainerIds::default();
         let mut position_to_container_ids = Self::child_edge_spacers_and_descriptions_build(
             ctx,
             state,
@@ -456,7 +456,7 @@ impl TaffyDiagramNodeBuilder {
             &child_container_style,
             &mut rank_to_taffy_ids,
             &mut nested_edge_taffy_nodes,
-            &mut container_ids_after_router,
+            &mut u_turn_container_ids,
         );
 
         // === Build Rank-Based Child Containers === //
@@ -484,7 +484,7 @@ impl TaffyDiagramNodeBuilder {
             &ranks,
             child_container_style.flex_direction,
             &mut position_to_container_ids,
-            &container_ids_after_router,
+            &u_turn_container_ids,
         );
 
         TaffyContainerBuilder::rank_taffy_ids_reverse_if_direction_reversed(
@@ -681,7 +681,7 @@ impl TaffyDiagramNodeBuilder {
         child_container_style: &Style,
         rank_to_taffy_ids: &mut NodeRankToTaffyNodeId,
         nested_edge_taffy_nodes: &mut NestedEdgeTaffyNodes,
-        container_ids_after_router: &mut Vec<taffy::NodeId>,
+        u_turn_container_ids: &mut UTurnContainerIds,
     ) -> BTreeMap<Option<NodeRank>, Vec<taffy::NodeId>> {
         // Edges are grouped by the entity type of their endpoints' containers.
         let target_entity_types = [
@@ -742,8 +742,16 @@ impl TaffyDiagramNodeBuilder {
             nested_edge_taffy_nodes
                 .edge_description_taffy_nodes
                 .extend(edge_description_containers_build_result.edge_description_taffy_nodes);
-            container_ids_after_router
-                .extend(edge_description_containers_build_result.container_ids_after_router);
+            u_turn_container_ids.before_rank.extend(
+                edge_description_containers_build_result
+                    .u_turn_container_ids
+                    .before_rank,
+            );
+            u_turn_container_ids.after_rank.extend(
+                edge_description_containers_build_result
+                    .u_turn_container_ids
+                    .after_rank,
+            );
             edge_description_containers_build_result
                 .position_to_container_ids
                 .into_iter()

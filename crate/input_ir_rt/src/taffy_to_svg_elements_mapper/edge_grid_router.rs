@@ -7,14 +7,13 @@ use crate::{
     TaffyNodeAbsoluteCoordinatesCalculator,
 };
 
-pub(super) use self::edge_grid_desc::EdgeGridDesc;
+pub(super) use self::{edge_grid_desc::EdgeGridDesc, edge_grid_obstacle::EdgeGridObstacle};
 
 use self::{
     edge_grid_columns::{EdgeGridColumns, EdgeGridLeg},
-    edge_grid_desc_box::EdgeGridDescBox,
     edge_grid_desc_placer::EdgeGridDescPlacer,
+    edge_grid_node_area::EdgeGridNodeArea,
     edge_grid_row_order::{EdgeGridRowOrder, EdgeGridRowSpan},
-    edge_grid_row_placed::EdgeGridRowPlaced,
 };
 
 mod edge_grid_axis_range;
@@ -22,11 +21,14 @@ mod edge_grid_columns;
 mod edge_grid_desc;
 mod edge_grid_desc_box;
 mod edge_grid_desc_placer;
+mod edge_grid_desc_zone;
 mod edge_grid_detour;
+mod edge_grid_detour_count;
+mod edge_grid_detour_plan;
 mod edge_grid_detour_request;
 mod edge_grid_node_area;
+mod edge_grid_obstacle;
 mod edge_grid_row_order;
-mod edge_grid_row_placed;
 
 /// Differences in coordinates smaller than this are treated as equal.
 const COORDINATE_EPSILON: f32 = 0.5;
@@ -128,7 +130,7 @@ struct RouterArea {
 impl EdgeGridRouter {
     /// Returns the route of each edge, and the position of each description.
     ///
-    /// See [`EdgeGridDescPlacer`] for how rows and descriptions are stacked.
+    /// See [`EdgeGridDescPlacer`] for how rows and descriptions are placed.
     ///
     /// # Parameters
     ///
@@ -140,6 +142,7 @@ impl EdgeGridRouter {
         edges: &[EdgeGridEdge<'id>],
         edge_grid_router_taffy_nodes: &[EdgeGridRouterTaffyNode<'id>],
         descs: &[EdgeGridDesc<'id>],
+        obstacles: &[EdgeGridObstacle],
         taffy_tree: &TaffyTree<TaffyNodeCtx>,
     ) -> EdgeGridRouting<'id> {
         let router_areas = Self::router_areas(rank_dir, edge_grid_router_taffy_nodes, taffy_tree);
@@ -163,17 +166,18 @@ impl EdgeGridRouter {
         EdgeGridColumns::straighten(edges, &mut edge_grid_columns);
         EdgeGridColumns::separate(edge_grid_size, &mut edge_grid_columns);
 
-        let mut desc_boxes = EdgeGridDescPlacer::boxes(
-            rank_dir,
-            descs,
-            &edge_grid_columns,
-            edge_grid_router_taffy_nodes,
-            taffy_tree,
-        );
-        let rows = Self::rows_assign(
+        let mut desc_boxes =
+            EdgeGridDescPlacer::boxes(rank_dir, descs, &edge_grid_columns, taffy_tree);
+        let mut rows = Self::rows_assign(edge_grid_size, &router_areas, &edge_grid_columns);
+        let obstacle_areas = obstacles
+            .iter()
+            .map(|obstacle| EdgeGridNodeArea::from_obstacle(rank_dir, obstacle))
+            .collect::<Vec<_>>();
+        EdgeGridDescPlacer::rows_place(
             edge_grid_size,
-            router_areas.as_slice(),
             &edge_grid_columns,
+            &obstacle_areas,
+            &mut rows,
             &mut desc_boxes,
         );
 
@@ -379,14 +383,11 @@ impl EdgeGridRouter {
     }
 
     /// Returns the rows that each leg of each edge turns on, parallel to
-    /// `edge_grid_columns`, and moves `desc_boxes` between the rows.
-    ///
-    /// A leg that goes around description boxes turns on more than one row.
+    /// `edge_grid_columns`.
     fn rows_assign(
         edge_grid_size: f32,
         router_areas: &[Option<RouterArea>],
         edge_grid_columns: &[Option<EdgeGridColumns>],
-        desc_boxes: &mut [EdgeGridDescBox<'_>],
     ) -> Vec<Vec<Vec<EdgeGridRouteRow>>> {
         let mut rows = edge_grid_columns
             .iter()
@@ -430,23 +431,13 @@ impl EdgeGridRouter {
                     .collect::<Vec<_>>();
 
                 let spans_ordered = EdgeGridRowOrder::order(edge_grid_size, spans);
-                let rows_placed = EdgeGridDescPlacer::rows_stack(
-                    edge_grid_size,
-                    router_index,
-                    router_areas,
-                    edge_grid_columns,
-                    &spans_ordered,
-                    desc_boxes,
-                )
-                .unwrap_or_else(|| Self::rows_centre(edge_grid_size, area, spans_ordered));
-                rows_placed
+                let row_count = spans_ordered.len();
+                spans_ordered
                     .into_iter()
                     .enumerate()
-                    .for_each(|(row_index, row_placed)| {
-                        let EdgeGridRowPlaced {
-                            span,
-                            row_coordinate,
-                        } = row_placed;
+                    .for_each(|(row_index, span)| {
+                        let row_offset = row_index as f32 - (row_count - 1) as f32 / 2.0;
+                        let row_coordinate = area.rank_center + row_offset * edge_grid_size;
                         let route_row = EdgeGridRouteRow {
                             router_index,
                             row_index,
@@ -459,27 +450,6 @@ impl EdgeGridRouter {
             });
 
         rows
-    }
-
-    /// Returns the rows of a router, centred in the router.
-    fn rows_centre(
-        edge_grid_size: f32,
-        area: RouterArea,
-        spans: Vec<EdgeGridRowSpan>,
-    ) -> Vec<EdgeGridRowPlaced> {
-        let row_count = spans.len();
-        spans
-            .into_iter()
-            .enumerate()
-            .map(|(row_index, span)| {
-                let row_offset = row_index as f32 - (row_count - 1) as f32 / 2.0;
-                let row_coordinate = area.rank_center + row_offset * edge_grid_size;
-                EdgeGridRowPlaced {
-                    span,
-                    row_coordinate,
-                }
-            })
-            .collect()
     }
 
     /// Returns the corner points of an edge from its columns and rows.
