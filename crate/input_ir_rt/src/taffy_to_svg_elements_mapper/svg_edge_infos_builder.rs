@@ -1770,6 +1770,7 @@ impl SvgEdgeInfosBuilder {
                 .unzip();
 
         let edge_grid_descs = Self::edge_grid_descs(
+            ir_diagram,
             all_pass1_groups,
             face_offsets_by_node_face,
             svg_node_info_map,
@@ -1943,6 +1944,7 @@ impl SvgEdgeInfosBuilder {
     /// Returns the descriptions to be placed beside the turns of U shaped
     /// edges.
     fn edge_grid_descs<'id>(
+        ir_diagram: &IrDiagram<'id>,
         all_pass1_groups: &[EdgeGroupPass1<'_, 'id>],
         face_offsets_by_node_face: &NodeIdAndFaceToContactPointOffsets<'id>,
         svg_node_info_map: &SvgNodeInfoByNodeId<'_, 'id>,
@@ -1977,16 +1979,87 @@ impl SvgEdgeInfosBuilder {
                             to_face,
                             face_offset,
                         );
+                        let rank_face = Self::edge_grid_descs_rank_face(
+                            ir_diagram,
+                            svg_node_info_map,
+                            &pass1_info.edge,
+                            from_face,
+                        )?;
 
                         Some(EdgeGridDesc {
                             edge_id: pass1_info.edge_id.clone(),
                             taffy_node_id: desc_taffy_nodes.description_taffy_node_id,
                             start,
                             end,
+                            rank_face,
                         })
                     })
             })
             .collect()
+    }
+
+    /// Returns the coordinate of the furthest `face` of the nodes in the rank
+    /// of the edge's nodes, along the face's normal.
+    ///
+    /// The rank is that of the edge's divergent ancestors, which are the edge's
+    /// nodes when the nodes are siblings.
+    fn edge_grid_descs_rank_face<'id>(
+        ir_diagram: &IrDiagram<'id>,
+        svg_node_info_map: &SvgNodeInfoByNodeId<'_, 'id>,
+        edge: &Edge<'id>,
+        face: NodeFace,
+    ) -> Option<f32> {
+        let node_nesting_infos = &ir_diagram.node_nesting_infos;
+        let chain_from = &node_nesting_infos.get(&edge.from)?.ancestor_chain;
+        let chain_to = &node_nesting_infos.get(&edge.to)?.ancestor_chain;
+        // A self loop's nodes don't diverge, so the looping node is used.
+        let depth = chain_from
+            .iter()
+            .zip(chain_to)
+            .position(|(ancestor_from, ancestor_to)| ancestor_from != ancestor_to)
+            .unwrap_or_else(|| chain_from.len().saturating_sub(1));
+        let ancestor_id = chain_from.get(depth)?;
+        let ancestor = *svg_node_info_map.get(ancestor_id)?;
+        let rank = ir_diagram
+            .node_ranks_nested
+            .node_rank_for(ancestor_id, node_nesting_infos)?;
+        // Extent of a node along the rank axis.
+        let extent = |node_info: &SvgNodeInfo<'id>| match face {
+            NodeFace::Top | NodeFace::Bottom => (node_info.y, node_info.height_collapsed),
+            NodeFace::Left | NodeFace::Right => (node_info.x, node_info.width),
+        };
+        let (ancestor_start, ancestor_length) = extent(ancestor);
+        let ancestor_end = ancestor_start + ancestor_length;
+
+        svg_node_info_map
+            .iter()
+            .filter(|(node_id, node_info)| {
+                let is_sibling = node_nesting_infos
+                    .get(**node_id)
+                    .is_some_and(|nesting_info| {
+                        let chain = &nesting_info.ancestor_chain;
+                        chain.len() == depth + 1 && chain[..depth] == chain_from[..depth]
+                    });
+                let node_rank = ir_diagram
+                    .node_ranks_nested
+                    .node_rank_for(node_id, node_nesting_infos);
+                let (start, length) = extent(node_info);
+                // Siblings elsewhere in the diagram, e.g. processes, are not in
+                // the same row of nodes.
+                let is_beside = start < ancestor_end && start + length > ancestor_start;
+                is_sibling && node_rank == Some(rank) && is_beside
+            })
+            .map(|(_, node_info)| {
+                let (start, length) = extent(node_info);
+                match face {
+                    NodeFace::Bottom | NodeFace::Right => start + length,
+                    NodeFace::Top | NodeFace::Left => start,
+                }
+            })
+            .reduce(|face_a, face_b| match face {
+                NodeFace::Bottom | NodeFace::Right => face_a.max(face_b),
+                NodeFace::Top | NodeFace::Left => face_a.min(face_b),
+            })
     }
 
     /// Returns the range of cross axis coordinates that a contact may move

@@ -10,6 +10,7 @@ use crate::{
 pub(super) use self::{edge_grid_desc::EdgeGridDesc, edge_grid_obstacle::EdgeGridObstacle};
 
 use self::{
+    edge_grid_column_clearance::EdgeGridColumnClearance,
     edge_grid_columns::{EdgeGridColumns, EdgeGridLeg},
     edge_grid_desc_placer::EdgeGridDescPlacer,
     edge_grid_node_area::EdgeGridNodeArea,
@@ -17,6 +18,7 @@ use self::{
 };
 
 mod edge_grid_axis_range;
+mod edge_grid_column_clearance;
 mod edge_grid_columns;
 mod edge_grid_desc;
 mod edge_grid_desc_box;
@@ -168,11 +170,17 @@ impl EdgeGridRouter {
 
         let mut desc_boxes =
             EdgeGridDescPlacer::boxes(rank_dir, descs, &edge_grid_columns, taffy_tree);
-        let mut rows = Self::rows_assign(edge_grid_size, &router_areas, &edge_grid_columns);
         let obstacle_areas = obstacles
             .iter()
             .map(|obstacle| EdgeGridNodeArea::from_obstacle(rank_dir, obstacle))
             .collect::<Vec<_>>();
+        EdgeGridColumnClearance::columns_move(
+            edge_grid_size,
+            &desc_boxes,
+            &obstacle_areas,
+            &mut edge_grid_columns,
+        );
+        let mut rows = Self::rows_assign(edge_grid_size, &router_areas, &edge_grid_columns);
         EdgeGridDescPlacer::rows_place(
             edge_grid_size,
             &edge_grid_columns,

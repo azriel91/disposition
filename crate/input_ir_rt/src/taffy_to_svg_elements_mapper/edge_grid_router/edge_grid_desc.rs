@@ -11,4 +11,9 @@ pub(in super::super) struct EdgeGridDesc<'id> {
     pub(in super::super) start: (f32, f32),
     /// `(x, y)` where the edge enters the node.
     pub(in super::super) end: (f32, f32),
+    /// Coordinate along the rank axis of the furthest face, on the side that
+    /// the edge leaves, of the nodes in the described edge's rank.
+    ///
+    /// e.g. the `y` of the bottom of the tallest node in the rank, `84.0`.
+    pub(in super::super) rank_face: f32,
 }

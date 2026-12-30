@@ -26,8 +26,8 @@ use super::{
 /// Rows of each leg of each edge, indexed by edge, then by leg.
 type EdgeGridLegRows = [Vec<Vec<EdgeGridRouteRow>>];
 
-/// Pixels between a node and the first row, so that a path enters an arrow head
-/// from the base after turning with a rounded corner.
+/// Pixels between a node's face and the first row, so that a path enters an
+/// arrow head from the base after turning with a rounded corner.
 const ROW_NODE_DISTANCE_MIN: f32 = TO_PROTRUSION_MIN_PX + ARC_RADIUS;
 
 /// Maximum number of times the zones are moved to suit the rows that go around
@@ -62,8 +62,7 @@ impl EdgeGridDescPlacer {
 
                 // A U shaped edge's turn may have moved apart from another
                 // edge's, so its columns take precedence over its contacts.
-                let (cross_from, rank_contact) =
-                    EdgeGridRouter::point_to_axes(rank_dir, desc.start);
+                let (cross_from, _) = EdgeGridRouter::point_to_axes(rank_dir, desc.start);
                 let (cross_to, _) = EdgeGridRouter::point_to_axes(rank_dir, desc.end);
                 let columns = edge_grid_columns
                     .iter()
@@ -89,7 +88,7 @@ impl EdgeGridDescPlacer {
                     router_index,
                     cross,
                     rank: area.rank,
-                    rank_contact,
+                    rank_face: desc.rank_face,
                 })
             })
             .collect()
@@ -243,9 +242,10 @@ impl EdgeGridDescPlacer {
     /// room for.
     ///
     /// There is room up to the first node or description that the zone or its
-    /// rows would be drawn over, and the first row stays far enough from the
-    /// nodes for an arrow head. Curved edges are obstacles, so a zone stays
-    /// beyond the curves between it and the nodes.
+    /// rows would be drawn over. The first row also stays beyond every node in
+    /// the rank of the described edges, by enough for an arrow head, so that
+    /// other edges can turn past those nodes. Curved edges are obstacles, so a
+    /// zone stays beyond the curves between it and the nodes.
     ///
     /// # Parameters
     ///
@@ -265,19 +265,20 @@ impl EdgeGridDescPlacer {
             .iter()
             .filter_map(|&edge_index| edge_grid_columns[edge_index].as_ref())
             .collect::<Vec<_>>();
-        let rank_contacts = zone
+        // Coordinates that the first row has to be beyond.
+        let rank_faces = zone
             .box_indices
             .iter()
-            .map(|&box_index| desc_boxes[box_index].rank_contact)
+            .map(|&box_index| desc_boxes[box_index].rank_face)
             .chain(
                 columns
                     .iter()
                     .flat_map(|columns| [columns.rank_start, columns.rank_end]),
             )
             .collect::<Vec<_>>();
-        let is_node_low = rank_contacts
+        let is_node_low = rank_faces
             .iter()
-            .any(|&rank_contact| rank_contact < zone.rank_middle());
+            .any(|&rank_face| rank_face < zone.rank_middle());
 
         // Stretch of the zone and its rows along the cross axis.
         let cross = columns
@@ -304,9 +305,9 @@ impl EdgeGridDescPlacer {
 
         // Position of the first row when it is as near to the nodes as there is
         // room for.
-        let limit_nodes = rank_contacts
+        let limit_nodes = rank_faces
             .iter()
-            .map(|&rank_contact| rank_contact * direction + ROW_NODE_DISTANCE_MIN);
+            .map(|&rank_face| rank_face * direction + ROW_NODE_DISTANCE_MIN);
         let limit_obstacles = obstacles
             .iter()
             .filter(|obstacle| obstacle.cross.start < cross.end && obstacle.cross.end > cross.start)
@@ -392,7 +393,7 @@ impl EdgeGridDescPlacer {
     }
 
     /// Returns the boxes grouped by the container they are stacked in.
-    fn zones(desc_boxes: &[EdgeGridDescBox<'_>]) -> Vec<EdgeGridDescZone> {
+    pub(super) fn zones(desc_boxes: &[EdgeGridDescBox<'_>]) -> Vec<EdgeGridDescZone> {
         let mut container_id_to_zone = Map::<taffy::NodeId, EdgeGridDescZone>::new();
         desc_boxes
             .iter()

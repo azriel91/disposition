@@ -17,7 +17,7 @@ pub(super) struct EdgeGridDescBox<'id> {
     pub(super) cross: EdgeGridAxisRange,
     /// Stretch of the box along the rank axis.
     pub(super) rank: EdgeGridAxisRange,
-    /// Rank axis coordinate where the described edge leaves its node, e.g.
-    /// `66.0`.
-    pub(super) rank_contact: f32,
+    /// Rank axis coordinate of the furthest face of the nodes in the described
+    /// edge's rank, e.g. `84.0`.
+    pub(super) rank_face: f32,
 }

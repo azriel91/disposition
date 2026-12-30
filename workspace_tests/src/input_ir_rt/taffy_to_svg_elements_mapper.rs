@@ -7048,3 +7048,112 @@ fn test_u_shaped_edge_description_does_not_cover_edge_labels() {
         }
     }
 }
+
+#[test]
+fn test_u_shaped_edge_and_its_sibling_edge_turn_past_the_tallest_node_in_rank() {
+    /// Pixels needed between two edges that run side by side.
+    const EDGE_DISTANCE_MIN: f32 = 10.0;
+
+    for rank_dir in [
+        "top_to_bottom",
+        "bottom_to_top",
+        "left_to_right",
+        "right_to_left",
+    ] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0069_SELF_LOOP_STAYS_NEXT_TO_NODE}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        let is_vertical = matches!(rank_dir, "top_to_bottom" | "bottom_to_top");
+        // `-1.0` when ranks progress towards smaller coordinates.
+        let direction = match rank_dir {
+            "top_to_bottom" | "left_to_right" => 1.0,
+            _ => -1.0,
+        };
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            // Points as `(cross, rank)`, with `rank` increasing away from the
+            // first rank.
+            let axes_of = |edge_id: &str| {
+                let edge = svg_elements
+                    .svg_edge_infos
+                    .iter()
+                    .find(|edge_info| edge_info.edge_id.as_str() == edge_id)
+                    .expect("Expected edge to exist.");
+                parse_path_endpoints(&edge.path_d)
+                    .into_iter()
+                    .map(|(x, y)| {
+                        if is_vertical {
+                            (x, y * direction)
+                        } else {
+                            (y, x * direction)
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let tallest_face = svg_elements
+                .svg_node_infos
+                .iter()
+                .filter(|node_info| {
+                    matches!(node_info.node_id.as_str(), "t_config" | "t_db" | "t_cache")
+                })
+                .map(|node_info| match rank_dir {
+                    "top_to_bottom" => node_info.y + node_info.height_collapsed,
+                    "bottom_to_top" => -node_info.y,
+                    "left_to_right" => node_info.x + node_info.width,
+                    _ => -node_info.x,
+                })
+                .fold(f32::MIN, f32::max);
+
+            let self_loop = axes_of("edge_dep_config_config__0");
+            let self_loop_turn = self_loop
+                .iter()
+                .map(|&(_, rank)| rank)
+                .fold(f32::MIN, f32::max);
+            assert!(
+                self_loop_turn >= tallest_face,
+                "{rank_dir}: the self loop turns at {self_loop_turn}, before {tallest_face}",
+            );
+
+            let sibling = axes_of("edge_dep_config_api__0");
+            let sibling_turn = sibling
+                .windows(2)
+                .find(|segment| {
+                    (segment[0].0 - segment[1].0).abs() > 8.0
+                        && (segment[0].1 - segment[1].1).abs() < 0.5
+                })
+                .map(|segment| segment[0].1);
+            // In horizontal diagrams the edge passes beside the self loop's
+            // description, so it does not turn early.
+            if is_vertical {
+                let sibling_turn = sibling_turn.expect("Expected the edge to turn.");
+                assert!(
+                    sibling_turn >= tallest_face + EDGE_DISTANCE_MIN,
+                    "{rank_dir}: the sibling edge turns at {sibling_turn}, near {tallest_face}",
+                );
+            }
+
+            let other = axes_of("edge_dep_db_api__0");
+            for segment in sibling.windows(2) {
+                for other_segment in other.windows(2) {
+                    let is_along_rank = |segment: &[(f32, f32)]| {
+                        (segment[0].0 - segment[1].0).abs() < 0.5
+                            && (segment[0].1 - segment[1].1).abs() > 0.5
+                    };
+                    if !is_along_rank(segment) || !is_along_rank(other_segment) {
+                        continue;
+                    }
+                    let range = |a: f32, b: f32| (a.min(b), a.max(b));
+                    let (start, end) = range(segment[0].1, segment[1].1);
+                    let (other_start, other_end) = range(other_segment[0].1, other_segment[1].1);
+                    let is_beside = start < other_end - 1.0 && end > other_start + 1.0;
+                    let distance = (segment[0].0 - other_segment[0].0).abs();
+                    assert!(
+                        !is_beside || distance >= EDGE_DISTANCE_MIN - 0.1,
+                        "{rank_dir}: the edges run {distance} px apart at {}",
+                        segment[0].0,
+                    );
+                }
+            }
+        }
+    }
+}

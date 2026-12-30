@@ -121,7 +121,8 @@ Along the cross axis, each box is centred on its edge's turn, within the box's c
 Along the rank axis, the boxes of a container and the rows of their U-shaped edges are moved as near
 to the nodes as there is room for:
 
-- The first row stays `TO_PROTRUSION_MIN_PX + ARC_RADIUS` from the edge's node, for an arrow head.
+- The first row stays `TO_PROTRUSION_MIN_PX + ARC_RADIUS` beyond the tallest node in the rank, so
+  that other edges can turn past every node in the rank.
 - A box is not moved over a node, an edge label, a description of an edge that is not U-shaped, or a
   curved U-shaped edge.
 
@@ -134,6 +135,9 @@ Orthogonal edges between ranks are routed around the boxes:
   after the boxes when the column before them is under a box.
 - An edge that cannot be kept clear that way, e.g. a straight edge, turns before the boxes, passes
   them on a clear column, and turns back after them.
+
+An edge that turns early to get past a box travels further along its next column. That column is
+moved at least two grid sizes from the columns of other edges by `EdgeGridColumnClearance`.
 
 Curved edges are not routed around the boxes.
 
