@@ -104,18 +104,24 @@ A self loop's description is placed the same way, for every edge curvature. The 
 at both ends of a self loop is the looping node.
 
 The boxes are positioned after layout by `EdgeGridDescPlacer`, as part of orthogonal edge routing.
-Along the rank axis, the rows and boxes in a gap are stacked in this order:
+Along the cross axis, each box is centred on its edge's turn, within the box's container. Along the
+rank axis, the rows and boxes in a gap are stacked in this order:
 
-1. Rows of U-shaped edges from the rank before the gap.
-2. Rows of edges between ranks, or description boxes.
-3. Rows of U-shaped edges from the rank after the gap.
+1. Rows before the boxes, including those of U-shaped edges from the rank before the gap.
+2. Description boxes.
+3. Rows after the boxes, including those of U-shaped edges from the rank after the gap.
 
 No U-shaped edge's leg reaches a box, because every box is past the row that the edge turns on.
 The edge path is not threaded through the box.
 
-Along the cross axis, each box is centred on its edge's turn. The box is moved when an edge between
-ranks passes through that position, and stays centred when the box's container is too narrow to
-move clear of the edge.
+Orthogonal edges between ranks are routed around the boxes:
+
+- An edge that turns in the gap turns on the side of the boxes that keeps the edge clear, e.g.
+  after the boxes when the column before them is under a box.
+- An edge that cannot be kept clear that way, e.g. a straight edge, turns before the boxes, passes
+  them on a clear column, and turns back after them.
+
+Curved edges are not routed around the boxes.
 
 The rest of this section describes edges that pass between two same-rank nodes, and other edges that
 are not orthogonal.

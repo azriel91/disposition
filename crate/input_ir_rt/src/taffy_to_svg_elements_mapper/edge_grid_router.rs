@@ -14,6 +14,7 @@ use self::{
     edge_grid_desc_box::EdgeGridDescBox,
     edge_grid_desc_placer::EdgeGridDescPlacer,
     edge_grid_row_order::{EdgeGridRowOrder, EdgeGridRowSpan},
+    edge_grid_row_placed::EdgeGridRowPlaced,
 };
 
 mod edge_grid_axis_range;
@@ -21,9 +22,11 @@ mod edge_grid_columns;
 mod edge_grid_desc;
 mod edge_grid_desc_box;
 mod edge_grid_desc_placer;
+mod edge_grid_detour;
+mod edge_grid_detour_request;
 mod edge_grid_node_area;
 mod edge_grid_row_order;
-mod edge_grid_row_side;
+mod edge_grid_row_placed;
 
 /// Differences in coordinates smaller than this are treated as equal.
 const COORDINATE_EPSILON: f32 = 0.5;
@@ -160,8 +163,13 @@ impl EdgeGridRouter {
         EdgeGridColumns::straighten(edges, &mut edge_grid_columns);
         EdgeGridColumns::separate(edge_grid_size, &mut edge_grid_columns);
 
-        let mut desc_boxes =
-            EdgeGridDescPlacer::boxes(rank_dir, descs, edge_grid_router_taffy_nodes, taffy_tree);
+        let mut desc_boxes = EdgeGridDescPlacer::boxes(
+            rank_dir,
+            descs,
+            &edge_grid_columns,
+            edge_grid_router_taffy_nodes,
+            taffy_tree,
+        );
         let rows = Self::rows_assign(
             edge_grid_size,
             router_areas.as_slice(),
@@ -178,22 +186,7 @@ impl EdgeGridRouter {
                 Some(route)
             })
             .collect::<Vec<_>>();
-
-        // A U shaped edge's turn may have moved apart from another edge's.
-        desc_boxes.iter_mut().for_each(|desc_box| {
-            let route = edges
-                .iter()
-                .position(|edge| edge.edge_id == desc_box.edge_id)
-                .and_then(|edge_index| routes[edge_index].as_ref());
-            if let Some(route) = route {
-                let (cross_from, _) = Self::point_to_axes(rank_dir, route.points[0]);
-                let (cross_to, _) =
-                    Self::point_to_axes(rank_dir, route.points[route.points.len() - 1]);
-                desc_box.turn_middle = (cross_from + cross_to) / 2.0;
-            }
-        });
-        let desc_positions =
-            EdgeGridDescPlacer::positions(rank_dir, edge_grid_size, desc_boxes, &routes);
+        let desc_positions = EdgeGridDescPlacer::positions(rank_dir, desc_boxes);
 
         EdgeGridRouting {
             routes,
@@ -385,21 +378,23 @@ impl EdgeGridRouter {
         Some(edge_grid_columns)
     }
 
-    /// Returns the rows that each edge turns on, parallel to
+    /// Returns the rows that each leg of each edge turns on, parallel to
     /// `edge_grid_columns`, and moves `desc_boxes` between the rows.
+    ///
+    /// A leg that goes around description boxes turns on more than one row.
     fn rows_assign(
         edge_grid_size: f32,
         router_areas: &[Option<RouterArea>],
         edge_grid_columns: &[Option<EdgeGridColumns>],
         desc_boxes: &mut [EdgeGridDescBox<'_>],
-    ) -> Vec<Vec<Option<EdgeGridRouteRow>>> {
+    ) -> Vec<Vec<Vec<EdgeGridRouteRow>>> {
         let mut rows = edge_grid_columns
             .iter()
             .map(|columns| {
                 let leg_count = columns.as_ref().map_or(0, |columns| columns.legs.len());
-                vec![None; leg_count]
+                vec![Vec::new(); leg_count]
             })
-            .collect::<Vec<Vec<Option<EdgeGridRouteRow>>>>();
+            .collect::<Vec<Vec<Vec<EdgeGridRouteRow>>>>();
 
         router_areas
             .iter()
@@ -434,30 +429,24 @@ impl EdgeGridRouter {
                     })
                     .collect::<Vec<_>>();
 
-                let mut spans_ordered = EdgeGridRowOrder::order(edge_grid_size, spans);
-                let row_count = spans_ordered.len();
-                let row_coordinates = EdgeGridDescPlacer::row_coordinates(
+                let spans_ordered = EdgeGridRowOrder::order(edge_grid_size, spans);
+                let rows_placed = EdgeGridDescPlacer::rows_stack(
                     edge_grid_size,
                     router_index,
-                    area,
+                    router_areas,
                     edge_grid_columns,
-                    &mut spans_ordered,
+                    &spans_ordered,
                     desc_boxes,
                 )
-                .unwrap_or_else(|| {
-                    // The rows are centred in the router.
-                    (0..row_count)
-                        .map(|row_index| {
-                            let row_offset = row_index as f32 - (row_count - 1) as f32 / 2.0;
-                            area.rank_center + row_offset * edge_grid_size
-                        })
-                        .collect()
-                });
-                spans_ordered
+                .unwrap_or_else(|| Self::rows_centre(edge_grid_size, area, spans_ordered));
+                rows_placed
                     .into_iter()
-                    .zip(row_coordinates)
                     .enumerate()
-                    .for_each(|(row_index, (span, row_coordinate))| {
+                    .for_each(|(row_index, row_placed)| {
+                        let EdgeGridRowPlaced {
+                            span,
+                            row_coordinate,
+                        } = row_placed;
                         let route_row = EdgeGridRouteRow {
                             router_index,
                             row_index,
@@ -465,18 +454,39 @@ impl EdgeGridRouter {
                             column_from: span.column_from,
                             column_to: span.column_to,
                         };
-                        rows[span.edge_index][span.leg_index] = Some(route_row);
+                        rows[span.edge_index][span.leg_index].push(route_row);
                     });
             });
 
         rows
     }
 
+    /// Returns the rows of a router, centred in the router.
+    fn rows_centre(
+        edge_grid_size: f32,
+        area: RouterArea,
+        spans: Vec<EdgeGridRowSpan>,
+    ) -> Vec<EdgeGridRowPlaced> {
+        let row_count = spans.len();
+        spans
+            .into_iter()
+            .enumerate()
+            .map(|(row_index, span)| {
+                let row_offset = row_index as f32 - (row_count - 1) as f32 / 2.0;
+                let row_coordinate = area.rank_center + row_offset * edge_grid_size;
+                EdgeGridRowPlaced {
+                    span,
+                    row_coordinate,
+                }
+            })
+            .collect()
+    }
+
     /// Returns the corner points of an edge from its columns and rows.
     fn route_build(
         rank_dir: RankDir,
         edge_grid_columns: &EdgeGridColumns,
-        rows: Vec<Option<EdgeGridRouteRow>>,
+        mut rows: Vec<Vec<EdgeGridRouteRow>>,
     ) -> EdgeGridRoute {
         let EdgeGridColumns {
             columns,
@@ -490,15 +500,31 @@ impl EdgeGridRouter {
         let mut axes_points = vec![(columns[0], *rank_start)];
         legs.iter()
             .enumerate()
-            .zip(&rows)
-            .filter(|((leg_index, _), _)| edge_grid_columns.leg_turns(*leg_index))
-            .for_each(|((leg_index, leg), row)| {
-                // A leg without a router turns half way along.
-                let rank = row.map_or((leg.rank_from + leg.rank_to) / 2.0, |row| {
-                    row.row_coordinate
+            .zip(&mut rows)
+            .for_each(|((leg_index, leg), leg_rows)| {
+                if leg_rows.is_empty() {
+                    // A leg without a router turns half way along.
+                    if edge_grid_columns.leg_turns(leg_index) {
+                        let rank = (leg.rank_from + leg.rank_to) / 2.0;
+                        axes_points.push((columns[leg_index], rank));
+                        axes_points.push((columns[leg_index + 1], rank));
+                    }
+                    return;
+                }
+                // Rows in the order that the edge reaches them.
+                let direction = if leg.rank_from <= leg.rank_to {
+                    1.0
+                } else {
+                    -1.0
+                };
+                leg_rows.sort_by(|row_a, row_b| {
+                    (row_a.row_coordinate * direction)
+                        .total_cmp(&(row_b.row_coordinate * direction))
                 });
-                axes_points.push((columns[leg_index], rank));
-                axes_points.push((columns[leg_index + 1], rank));
+                leg_rows.iter().for_each(|row| {
+                    axes_points.push((row.column_from, row.row_coordinate));
+                    axes_points.push((row.column_to, row.row_coordinate));
+                });
             });
         let column_last = columns[columns.len() - 1];
         axes_points.push((column_last, *rank_end));

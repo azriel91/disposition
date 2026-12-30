@@ -73,6 +73,7 @@ use crate::input_ir_rt::{
     INPUT_DIAGRAM_0065_U_SHAPED_EDGE_WITH_DESCRIPTION,
     INPUT_DIAGRAM_0066_SELF_LOOPS_WITH_EDGE_DESCRIPTIONS,
     INPUT_DIAGRAM_0067_U_SHAPED_EDGE_DESCRIPTIONS_FROM_ADJACENT_RANKS,
+    INPUT_DIAGRAM_0068_EDGE_BETWEEN_RANKS_PAST_EDGE_DESCRIPTION,
 };
 
 /// Helper: build `SvgElements` from the example IR fixture.
@@ -6764,54 +6765,78 @@ fn test_self_loop_description_is_drawn_clear_of_the_path() {
     }
 }
 
-/// The legs of one rank's U shaped edges don't cross the description of another
-/// rank's U shaped edge in the same gap.
+/// Edges don't cross the descriptions in a rank gap, whether the edges turn in
+/// the gap or pass through the gap to the next rank.
 #[test]
-fn test_u_shaped_edge_descriptions_from_adjacent_ranks_are_not_crossed() {
-    for rank_dir in [
-        "top_to_bottom",
-        "bottom_to_top",
-        "left_to_right",
-        "right_to_left",
+fn test_edges_do_not_cross_descriptions_in_rank_gaps() {
+    /// Pixels of straight path needed to enter an arrow head from its base.
+    const ARROW_HEAD_CLEARANCE_MIN: f32 = 11.0;
+
+    for (diagram, description_count) in [
+        (
+            INPUT_DIAGRAM_0067_U_SHAPED_EDGE_DESCRIPTIONS_FROM_ADJACENT_RANKS,
+            2,
+        ),
+        (
+            INPUT_DIAGRAM_0068_EDGE_BETWEEN_RANKS_PAST_EDGE_DESCRIPTION,
+            1,
+        ),
     ] {
-        let input_diagram = format!(
-            "{INPUT_DIAGRAM_0067_U_SHAPED_EDGE_DESCRIPTIONS_FROM_ADJACENT_RANKS}\n\
-             render_options:\n  rank_dir: {rank_dir}\n"
-        );
-        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
-            assert_eq!(2, svg_elements.edge_description_infos.len());
-            // Edges to the next rank have to pass through the gap, and are not
-            // checked.
-            let u_shaped_edges = svg_elements.svg_edge_infos.iter().filter(|edge_info| {
-                [
-                    "edge_dep__t_c__t_a__0",
-                    "edge_dep__t_d__t_f__0",
-                    "edge_dep__t_f__t_d__0",
-                ]
-                .contains(&edge_info.edge_id.as_str())
-            });
-            for description in &svg_elements.edge_description_infos {
-                for edge in u_shaped_edges.clone() {
-                    let points = parse_path_endpoints(&edge.path_d);
-                    let is_crossed = points.windows(2).any(|segment| {
-                        let (start, end) = (segment[0], segment[1]);
-                        // Segments may touch the faces.
-                        start.0.min(end.0) < description.x + description.width - 1.0
-                            && start.0.max(end.0) > description.x + 1.0
-                            && start.1.min(end.1) < description.y + description.height - 1.0
-                            && start.1.max(end.1) > description.y + 1.0
-                    });
+        for rank_dir in [
+            "top_to_bottom",
+            "bottom_to_top",
+            "left_to_right",
+            "right_to_left",
+        ] {
+            let input_diagram = format!("{diagram}\nrender_options:\n  rank_dir: {rank_dir}\n");
+            for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+                assert_eq!(description_count, svg_elements.edge_description_infos.len());
+                for edge in &svg_elements.svg_edge_infos {
+                    let edge_id = edge.edge_id.as_str();
+                    let path_d = &edge.path_d;
+                    let points = parse_path_endpoints(path_d);
+                    let is_crossed = |x: f32, y: f32, width: f32, height: f32| {
+                        points.windows(2).any(|segment| {
+                            let (start, end) = (segment[0], segment[1]);
+                            // Segments may touch the faces.
+                            start.0.min(end.0) < x + width - 1.0
+                                && start.0.max(end.0) > x + 1.0
+                                && start.1.min(end.1) < y + height - 1.0
+                                && start.1.max(end.1) > y + 1.0
+                        })
+                    };
+
+                    for description in &svg_elements.edge_description_infos {
+                        assert!(
+                            !is_crossed(
+                                description.x,
+                                description.y,
+                                description.width,
+                                description.height
+                            ),
+                            "{rank_dir}: {edge_id} crosses the description of {} at \
+                             ({}, {}) of size {} x {}; path: {path_d}",
+                            description.edge_id.as_str(),
+                            description.x,
+                            description.y,
+                            description.width,
+                            description.height,
+                        );
+                    }
+                    for node in &svg_elements.svg_node_infos {
+                        assert!(
+                            !is_crossed(node.x, node.y, node.width, node.height_collapsed),
+                            "{rank_dir}: {edge_id} crosses {}; path: {path_d}",
+                            node.node_id.as_str(),
+                        );
+                    }
+
+                    let (end, before_end) = (points[points.len() - 1], points[points.len() - 2]);
+                    let length_last = (end.0 - before_end.0).hypot(end.1 - before_end.1);
                     assert!(
-                        !is_crossed,
-                        "{rank_dir}: {} crosses the description of {} at ({}, {}) of size \
-                         {} x {}; path: {}",
-                        edge.edge_id.as_str(),
-                        description.edge_id.as_str(),
-                        description.x,
-                        description.y,
-                        description.width,
-                        description.height,
-                        edge.path_d,
+                        length_last >= ARROW_HEAD_CLEARANCE_MIN,
+                        "{rank_dir}: the last stretch of {edge_id} is {length_last} px; \
+                         path: {path_d}",
                     );
                 }
             }

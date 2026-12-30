@@ -125,6 +125,10 @@ sibling children within the container.
 
 ### 3. Edge Description Container Spacers
 
+Containers of descriptions beside U-shaped edges (`EdgeDescPlacement::BesideUTurn`) don't get
+spacers. Their boxes are positioned after layout, and `EdgeGridRouter` routes orthogonal edges around
+the boxes.
+
 Built by `EdgeSpacerBuilder::build_edge_desc_container_spacers`. For a **cross-rank**
 (`BetweenRanks`) container, used when an edge's rank span `[rank_low, rank_high)` crosses the
 position `rank_P` of an `edge_description_container` that belongs to a **different** described edge

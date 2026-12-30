@@ -14,7 +14,8 @@ use disposition_ir_model::{
 use disposition_model_common::{edge::EdgeGroupId, Id, Map, RankDir, RenderOptions};
 use disposition_taffy_model::{
     taffy::{self, Size, Style, TaffyTree},
-    EdgeDescriptionTaffyNodes, EdgeSpacerCtx, EdgeSpacerTaffyNodes, TaffyNodeCtx,
+    EdgeDescPlacement, EdgeDescriptionTaffyNodes, EdgeSpacerCtx, EdgeSpacerTaffyNodes,
+    TaffyNodeCtx,
 };
 use taffy::{AlignSelf, LengthPercentageAuto};
 
@@ -1098,7 +1099,13 @@ impl EdgeSpacerBuilder {
         let is_own_container = edge_description_taffy_nodes
             .get(edge_id)
             .is_some_and(|nodes| nodes.container_taffy_node_id == container_id);
-        if is_own_container {
+        // Boxes beside U shaped edges are moved after layout, and orthogonal
+        // edges are routed around them by `EdgeGridRouter`.
+        let is_u_turn_container = edge_description_taffy_nodes.values().any(|nodes| {
+            nodes.container_taffy_node_id == container_id
+                && nodes.placement == EdgeDescPlacement::BesideUTurn
+        });
+        if is_own_container || is_u_turn_container {
             return;
         }
 

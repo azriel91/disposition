@@ -1,42 +1,44 @@
 use std::cmp::Reverse;
 
+use disposition_ir_model::edge::EdgeId;
 use disposition_model_common::{Map, RankDir};
 use disposition_taffy_model::{taffy::TaffyTree, EdgeGridRouterTaffyNode, TaffyNodeCtx};
 
 use crate::AbsoluteCoordinates;
 
 use super::{
-    edge_grid_axis_range::EdgeGridAxisRange, edge_grid_columns::EdgeGridColumns,
-    edge_grid_desc_box::EdgeGridDescBox, edge_grid_node_area::EdgeGridNodeArea,
-    edge_grid_row_order::EdgeGridRowSpan, edge_grid_row_side::EdgeGridRowSide, EdgeGridDesc,
-    EdgeGridRoute, EdgeGridRouter, RouterArea, COORDINATE_EPSILON,
+    edge_grid_axis_range::EdgeGridAxisRange,
+    edge_grid_columns::{EdgeGridColumns, EdgeGridLeg},
+    edge_grid_desc_box::EdgeGridDescBox,
+    edge_grid_detour::EdgeGridDetour,
+    edge_grid_detour_request::EdgeGridDetourRequest,
+    edge_grid_node_area::EdgeGridNodeArea,
+    edge_grid_row_order::{EdgeGridRowOrder, EdgeGridRowSpan},
+    edge_grid_row_placed::EdgeGridRowPlaced,
+    EdgeGridDesc, EdgeGridRouter, RouterArea,
 };
-
-/// A stretch of a route that runs along the rank axis.
-#[derive(Clone, Copy, Debug)]
-struct RouteColumn {
-    /// Cross axis coordinate of the stretch, e.g. `143.0`.
-    cross: f32,
-    /// Stretch along the rank axis.
-    rank: EdgeGridAxisRange,
-}
 
 /// Positions the description boxes of U shaped edges beside their turns.
 ///
-/// In a rank gap with descriptions, the rows and descriptions are stacked along
-/// the rank axis so that no U shaped edge's leg reaches a description:
+/// In a rank gap with descriptions, the description boxes are stacked between
+/// two groups of rows along the rank axis:
 ///
-/// 1. Rows of U shaped edges from the rank before the gap.
-/// 2. Rows of edges between ranks, or description boxes.
-/// 3. Rows of U shaped edges from the rank after the gap.
+/// 1. Rows before the boxes, including those of U shaped edges from the rank
+///    before the gap.
+/// 2. Description boxes.
+/// 3. Rows after the boxes, including those of U shaped edges from the rank
+///    after the gap.
+///
+/// Edges that would pass through a box are routed around the box.
 pub(super) struct EdgeGridDescPlacer;
 
 impl EdgeGridDescPlacer {
-    /// Returns each description box with its size, and the router in its rank
-    /// gap.
+    /// Returns each description box centred on its edge's turn, and the router
+    /// in the box's rank gap.
     pub(super) fn boxes<'id>(
         rank_dir: RankDir,
         descs: &[EdgeGridDesc<'id>],
+        edge_grid_columns: &[Option<EdgeGridColumns>],
         edge_grid_router_taffy_nodes: &[EdgeGridRouterTaffyNode<'id>],
         taffy_tree: &TaffyTree<TaffyNodeCtx>,
     ) -> Vec<EdgeGridDescBox<'id>> {
@@ -63,17 +65,34 @@ impl EdgeGridDescPlacer {
                     }
                     None => container_area.rank,
                 };
+
+                // A U shaped edge's turn may have moved apart from another
+                // edge's, so its columns take precedence over its contacts.
                 let (cross_from, rank_contact) =
                     EdgeGridRouter::point_to_axes(rank_dir, desc.start);
                 let (cross_to, _) = EdgeGridRouter::point_to_axes(rank_dir, desc.end);
+                let columns = edge_grid_columns
+                    .iter()
+                    .flatten()
+                    .find(|columns| columns.edge_id == desc.edge_id.as_str());
+                let (cross_from, cross_to) = match columns.map(|columns| &columns.columns[..]) {
+                    Some([first, .., last]) => (*first, *last),
+                    _ => (cross_from, cross_to),
+                };
+
+                let length = area.cross.length();
+                let start_min = container_area.cross.start;
+                let start_max = (container_area.cross.end - length).max(start_min);
+                let turn_middle = (cross_from + cross_to) / 2.0;
+                let start = (turn_middle - length / 2.0).clamp(start_min, start_max);
+                let end = start + length;
+                let cross = EdgeGridAxisRange { start, end };
 
                 Some(EdgeGridDescBox {
                     edge_id: desc.edge_id.clone(),
                     router_index,
-                    turn_middle: (cross_from + cross_to) / 2.0,
                     rank_contact,
-                    cross_bounds: container_area.cross,
-                    cross_length: area.cross.length(),
+                    cross,
                     rank: area.rank,
                     band,
                 })
@@ -81,26 +100,50 @@ impl EdgeGridDescPlacer {
             .collect()
     }
 
-    /// Returns the rank axis coordinate of each row in a router with
-    /// descriptions, parallel to `spans`, and moves the router's `desc_boxes`
-    /// between the rows.
+    /// Returns the rows of a router with descriptions, and moves the router's
+    /// `desc_boxes` between the rows.
     ///
-    /// Returns `None` for a router without descriptions. `spans` is reordered
-    /// if needed to keep the U shaped edges' rows on their sides.
-    pub(super) fn row_coordinates(
+    /// Returns `None` for a router without descriptions.
+    ///
+    /// # Parameters
+    ///
+    /// * `spans`: rows of the edges that turn in the router, in the order that
+    ///   crosses the fewest edges.
+    pub(super) fn rows_stack(
         edge_grid_size: f32,
         router_index: usize,
-        area: RouterArea,
+        router_areas: &[Option<RouterArea>],
         edge_grid_columns: &[Option<EdgeGridColumns>],
-        spans: &mut [EdgeGridRowSpan],
+        spans: &[EdgeGridRowSpan],
         desc_boxes: &mut [EdgeGridDescBox<'_>],
-    ) -> Option<Vec<f32>> {
+    ) -> Option<Vec<EdgeGridRowPlaced>> {
+        let area = router_areas[router_index]?;
         let mut box_indices = (0..desc_boxes.len())
             .filter(|&index| desc_boxes[index].router_index == Some(router_index))
             .collect::<Vec<_>>();
         let band = desc_boxes.get(*box_indices.first()?)?.band;
+
+        let columns_taken = edge_grid_columns
+            .iter()
+            .flatten()
+            .flat_map(|columns| columns.columns.iter().copied())
+            .collect();
+        let box_crosses = box_indices.iter().map(|&index| desc_boxes[index].cross);
+        let detour = EdgeGridDetour::new(edge_grid_size, box_crosses, columns_taken);
+        let (spans_before, spans_after) = Self::rows_stack_sides(
+            edge_grid_size,
+            router_index,
+            router_areas,
+            edge_grid_columns,
+            spans,
+            detour,
+        );
+        let split = spans_before.len();
+        let spans = spans_before
+            .into_iter()
+            .chain(spans_after)
+            .collect::<Vec<_>>();
         let row_count = spans.len();
-        let split = Self::row_coordinates_split(area, edge_grid_columns, spans);
 
         // Descriptions of edges from before the gap come first, and on each
         // side, the description of the edge with the later row comes first.
@@ -149,133 +192,266 @@ impl EdgeGridDescPlacer {
                 let end = start + length;
                 desc_boxes[index].rank = EdgeGridAxisRange { start, end };
             });
-        let row_coordinates = row_offsets
+        let rows_placed = spans
             .into_iter()
-            .map(|row_offset| stack_start + row_offset)
+            .zip(row_offsets)
+            .map(|(span, row_offset)| EdgeGridRowPlaced {
+                span,
+                row_coordinate: stack_start + row_offset,
+            })
             .collect();
 
-        Some(row_coordinates)
+        Some(rows_placed)
     }
 
-    /// Returns the `(x, y)` of each box, centred on its edge's turn, and moved
-    /// along the cross axis clear of the edges that pass the box.
-    ///
-    /// # Parameters
-    ///
-    /// * `clearance`: minimum pixels between a box and an edge, e.g. `5.0`.
+    /// Returns the `(x, y)` of each box.
     pub(super) fn positions<'id>(
         rank_dir: RankDir,
-        clearance: f32,
         desc_boxes: Vec<EdgeGridDescBox<'id>>,
-        routes: &[Option<EdgeGridRoute>],
-    ) -> Map<disposition_ir_model::edge::EdgeId<'id>, AbsoluteCoordinates> {
-        let route_columns = routes
-            .iter()
-            .flatten()
-            .flat_map(|route| route.points.windows(2))
-            .filter_map(|segment| {
-                let (cross_from, rank_from) = EdgeGridRouter::point_to_axes(rank_dir, segment[0]);
-                let (cross_to, rank_to) = EdgeGridRouter::point_to_axes(rank_dir, segment[1]);
-                let is_column = (cross_from - cross_to).abs() <= COORDINATE_EPSILON;
-                let start = rank_from.min(rank_to);
-                let end = rank_from.max(rank_to);
-                let rank = EdgeGridAxisRange { start, end };
-                let route_column = RouteColumn {
-                    cross: cross_from,
-                    rank,
-                };
-                is_column.then_some(route_column)
-            })
-            .collect::<Vec<_>>();
-
+    ) -> Map<EdgeId<'id>, AbsoluteCoordinates> {
         desc_boxes
             .into_iter()
             .map(|desc_box| {
-                let columns_passing = route_columns
-                    .iter()
-                    .filter(|route_column| route_column.rank.overlaps(desc_box.rank))
-                    .map(|route_column| route_column.cross)
-                    .collect::<Vec<_>>();
-                let cross = Self::positions_cross_start(clearance, &desc_box, &columns_passing);
-                let (x, y) = EdgeGridRouter::axes_to_point(rank_dir, cross, desc_box.rank.start);
+                let (x, y) = EdgeGridRouter::axes_to_point(
+                    rank_dir,
+                    desc_box.cross.start,
+                    desc_box.rank.start,
+                );
                 let coordinates = AbsoluteCoordinates { x, y };
                 (desc_box.edge_id, coordinates)
             })
             .collect()
     }
 
-    /// Returns where a box starts along the cross axis.
+    /// Returns the rows stacked before the descriptions, and the rows stacked
+    /// after them.
     ///
-    /// This is the position nearest the middle of the edge's turn that stays
-    /// within the box's container and is clear of `columns`. The box stays on
-    /// the middle of the turn when the container does not have a clear
-    /// position.
-    fn positions_cross_start(
-        clearance: f32,
-        desc_box: &EdgeGridDescBox<'_>,
-        columns: &[f32],
-    ) -> f32 {
-        let length = desc_box.cross_length;
-        let start_min = desc_box.cross_bounds.start;
-        let start_max = (desc_box.cross_bounds.end - length).max(start_min);
-        let ideal = (desc_box.turn_middle - length / 2.0).clamp(start_min, start_max);
-
-        let is_clear = |start: f32| {
-            columns.iter().all(|&column| {
-                column <= start - clearance + COORDINATE_EPSILON
-                    || column >= start + length + clearance - COORDINATE_EPSILON
-            })
+    /// A U shaped edge turns on the side that the edge comes from. An edge
+    /// between ranks turns on the side where the column passing the boxes is
+    /// clear of the boxes, and when neither column is clear, or the edge does
+    /// not turn in the gap, the edge gets a row on each side to go around them.
+    fn rows_stack_sides(
+        edge_grid_size: f32,
+        router_index: usize,
+        router_areas: &[Option<RouterArea>],
+        edge_grid_columns: &[Option<EdgeGridColumns>],
+        spans: &[EdgeGridRowSpan],
+        mut detour: EdgeGridDetour,
+    ) -> (Vec<EdgeGridRowSpan>, Vec<EdgeGridRowSpan>) {
+        let Some(area) = router_areas[router_index] else {
+            return (spans.to_vec(), Vec::new());
         };
+        let split = Self::rows_stack_split(area, edge_grid_columns, spans);
+        let mut spans_before = Vec::new();
+        let mut spans_after = Vec::new();
+        let mut is_changed = false;
+        let mut requests = Vec::new();
+        // Legs that turn in the router.
+        let mut legs_turning = Vec::new();
 
-        std::iter::once(ideal)
-            .chain(columns.iter().flat_map(|&column| {
-                [column - clearance - length, column + clearance]
-                    .map(|start| start.clamp(start_min, start_max))
-            }))
-            .filter(|&start| is_clear(start))
-            .min_by(|a, b| (a - ideal).abs().total_cmp(&(b - ideal).abs()))
-            .unwrap_or(ideal)
+        // Edges that turn in the router keep their order where possible.
+        spans.iter().enumerate().for_each(|(span_index, span)| {
+            let leg = Self::leg(edge_grid_columns, span.edge_index, span.leg_index);
+            let is_before_default = span_index < split;
+            let is_before = match leg {
+                Some(leg) if leg.is_u_turn => leg.rank_from < area.rank_center,
+                Some(leg) => {
+                    legs_turning.push((span.edge_index, span.leg_index));
+                    let (column_low, column_high) = if leg.rank_from < leg.rank_to {
+                        (span.column_from, span.column_to)
+                    } else {
+                        (span.column_to, span.column_from)
+                    };
+                    // A row before the boxes leaves the high column passing
+                    // them, and a row after the boxes leaves the low column.
+                    let is_clear_before = detour.is_clear(column_high);
+                    let is_clear_after = detour.is_clear(column_low);
+                    if !is_clear_before && !is_clear_after {
+                        let request = EdgeGridDetourRequest {
+                            edge_index: span.edge_index,
+                            leg_index: span.leg_index,
+                            leg,
+                            column_low,
+                            column_high,
+                        };
+                        requests.push(request);
+                        return;
+                    }
+                    let is_before = if is_before_default {
+                        is_clear_before
+                    } else {
+                        !is_clear_after
+                    };
+                    is_changed |= is_before != is_before_default;
+                    is_before
+                }
+                None => is_before_default,
+            };
+            if is_before {
+                spans_before.push(span.clone());
+            } else {
+                spans_after.push(span.clone());
+            }
+        });
+
+        let requests_passing = Self::rows_stack_sides_passing(
+            area,
+            router_areas,
+            edge_grid_columns,
+            &legs_turning,
+            &detour,
+        );
+        requests.extend(requests_passing);
+
+        let columns_around = detour.columns_take(&requests);
+        requests
+            .into_iter()
+            .zip(columns_around)
+            .for_each(|(request, column_around)| {
+                // Without a clear column, a turning edge keeps its row.
+                let Some(column_around) = column_around else {
+                    let span_turning = spans.iter().find(|span| {
+                        span.edge_index == request.edge_index && span.leg_index == request.leg_index
+                    });
+                    spans_before.extend(span_turning.cloned());
+                    return;
+                };
+                is_changed = true;
+                let [span_before, span_after] =
+                    Self::detour_spans(request, column_around, area.rank_center);
+                spans_before.push(span_before);
+                spans_after.push(span_after);
+            });
+
+        if is_changed {
+            spans_before = EdgeGridRowOrder::order(edge_grid_size, spans_before);
+            spans_after = EdgeGridRowOrder::order(edge_grid_size, spans_after);
+        }
+
+        (spans_before, spans_after)
     }
 
-    /// Returns the number of rows stacked before the descriptions, reordering
-    /// `spans` if a U shaped edge's row is on the wrong side of another's.
-    fn row_coordinates_split(
+    /// Returns a detour for each edge that passes through a box without turning
+    /// in the router.
+    fn rows_stack_sides_passing(
+        area: RouterArea,
+        router_areas: &[Option<RouterArea>],
+        edge_grid_columns: &[Option<EdgeGridColumns>],
+        legs_turning: &[(usize, usize)],
+        detour: &EdgeGridDetour,
+    ) -> Vec<EdgeGridDetourRequest> {
+        edge_grid_columns
+            .iter()
+            .enumerate()
+            .filter_map(|(edge_index, columns)| {
+                columns.as_ref().map(|columns| (edge_index, columns))
+            })
+            .flat_map(|(edge_index, columns)| {
+                columns
+                    .legs
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(leg_index, leg)| {
+                        let rank_low = leg.rank_from.min(leg.rank_to);
+                        let rank_high = leg.rank_from.max(leg.rank_to);
+                        let is_passing = !leg.is_u_turn
+                            && rank_low < area.rank_center
+                            && rank_high > area.rank_center
+                            && !legs_turning.contains(&(edge_index, leg_index));
+                        if !is_passing {
+                            return None;
+                        }
+
+                        // The column that the leg is on within this gap.
+                        let column = if columns.leg_turns(leg_index) {
+                            let turn_area =
+                                leg.router_index.and_then(|index| router_areas[index])?;
+                            let turns_after_gap = turn_area.rank_center > area.rank_center;
+                            let ascending = leg.rank_from < leg.rank_to;
+                            if turns_after_gap == ascending {
+                                columns.columns[leg_index]
+                            } else {
+                                columns.columns[leg_index + 1]
+                            }
+                        } else {
+                            columns.columns[leg_index]
+                        };
+                        let request = EdgeGridDetourRequest {
+                            edge_index,
+                            leg_index,
+                            leg: *leg,
+                            column_low: column,
+                            column_high: column,
+                        };
+                        (!detour.is_clear(column)).then_some(request)
+                    })
+            })
+            .collect()
+    }
+
+    /// Returns the rows before and after the boxes for an edge that goes around
+    /// them on `column_around`.
+    fn detour_spans(
+        request: EdgeGridDetourRequest,
+        column_around: f32,
+        rank_center: f32,
+    ) -> [EdgeGridRowSpan; 2] {
+        let EdgeGridDetourRequest {
+            edge_index,
+            leg_index,
+            leg,
+            column_low,
+            column_high,
+        } = request;
+        let ascending = leg.rank_from < leg.rank_to;
+
+        [(column_low, column_around), (column_around, column_high)].map(|(low, high)| {
+            let (column_from, column_to) = if ascending { (low, high) } else { (high, low) };
+            EdgeGridRowSpan::new(
+                edge_index,
+                leg_index,
+                &leg,
+                column_from,
+                column_to,
+                rank_center,
+            )
+        })
+    }
+
+    /// Returns a leg of an edge.
+    fn leg(
+        edge_grid_columns: &[Option<EdgeGridColumns>],
+        edge_index: usize,
+        leg_index: usize,
+    ) -> Option<EdgeGridLeg> {
+        edge_grid_columns[edge_index]
+            .as_ref()
+            .map(|columns| columns.legs[leg_index])
+    }
+
+    /// Returns the number of rows in `spans` that are stacked before the
+    /// descriptions, when every column is clear of them.
+    fn rows_stack_split(
         area: RouterArea,
         edge_grid_columns: &[Option<EdgeGridColumns>],
-        spans: &mut [EdgeGridRowSpan],
+        spans: &[EdgeGridRowSpan],
     ) -> usize {
-        let side = |span: &EdgeGridRowSpan| {
-            let leg = edge_grid_columns[span.edge_index]
-                .as_ref()
-                .map(|columns| columns.legs[span.leg_index]);
-            match leg {
-                Some(leg) if leg.is_u_turn && leg.rank_from < area.rank_center => {
-                    EdgeGridRowSide::UTurnBeforeGap
-                }
-                Some(leg) if leg.is_u_turn => EdgeGridRowSide::UTurnAfterGap,
-                _ => EdgeGridRowSide::Crossing,
-            }
+        let u_turn_is_before = |span: &EdgeGridRowSpan| {
+            Self::leg(edge_grid_columns, span.edge_index, span.leg_index)
+                .filter(|leg| leg.is_u_turn)
+                .map(|leg| leg.rank_from < area.rank_center)
         };
-        let rows_before_end = |spans: &[EdgeGridRowSpan]| {
-            spans
-                .iter()
-                .rposition(|span| side(span) == EdgeGridRowSide::UTurnBeforeGap)
-                .map_or(0, |index| index + 1)
-        };
-        let rows_after_start = |spans: &[EdgeGridRowSpan]| {
-            spans
-                .iter()
-                .position(|span| side(span) == EdgeGridRowSide::UTurnAfterGap)
-                .unwrap_or(spans.len())
-        };
+        let rows_before_end = spans
+            .iter()
+            .rposition(|span| u_turn_is_before(span) == Some(true))
+            .map(|index| index + 1);
 
-        if rows_before_end(spans) > rows_after_start(spans) {
-            spans.sort_by_key(side);
-        }
-        match rows_before_end(spans) {
-            0 => rows_after_start(spans),
-            rows_before => rows_before,
-        }
+        rows_before_end.unwrap_or_else(|| {
+            spans
+                .iter()
+                .position(|span| u_turn_is_before(span) == Some(false))
+                .unwrap_or(spans.len())
+        })
     }
 
     /// Returns the stretch along the rank axis that covers a router and the

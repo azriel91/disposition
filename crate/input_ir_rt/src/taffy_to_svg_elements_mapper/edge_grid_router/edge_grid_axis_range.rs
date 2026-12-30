@@ -19,9 +19,4 @@ impl EdgeGridAxisRange {
         let end = self.end.max(other.end);
         Self { start, end }
     }
-
-    /// Returns whether the two stretches share more than an end point.
-    pub(super) fn overlaps(self, other: Self) -> bool {
-        self.start < other.end && self.end > other.start
-    }
 }
