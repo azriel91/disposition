@@ -7217,3 +7217,43 @@ fn test_edge_turns_are_not_drawn_over_each_other() {
         }
     }
 }
+
+#[test]
+fn test_space_left_by_a_moved_u_shaped_edge_description_is_reclaimed() {
+    /// Pixels between the self loop's description and the description after it.
+    const DESCRIPTION_GAP_MAX: f32 = 48.0;
+
+    for rank_dir in [
+        "top_to_bottom",
+        "bottom_to_top",
+        "left_to_right",
+        "right_to_left",
+    ] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0069_SELF_LOOP_STAYS_NEXT_TO_NODE}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            let description_of = |edge_id: &str| {
+                svg_elements
+                    .edge_description_infos
+                    .iter()
+                    .find(|description| description.edge_id.as_str() == edge_id)
+                    .expect("Expected description to exist.")
+            };
+            let self_loop = description_of("edge_dep_config_config__0");
+            let after = description_of("edge_dep_db_api__0");
+            let gap = match rank_dir {
+                "top_to_bottom" => after.y - (self_loop.y + self_loop.height),
+                "bottom_to_top" => self_loop.y - (after.y + after.height),
+                "left_to_right" => after.x - (self_loop.x + self_loop.width),
+                _ => self_loop.x - (after.x + after.width),
+            };
+
+            assert!(
+                gap > 0.0 && gap <= DESCRIPTION_GAP_MAX,
+                "{rank_dir}: the descriptions are {gap} px apart",
+            );
+        }
+    }
+}

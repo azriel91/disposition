@@ -7,8 +7,9 @@ use disposition_ir_model::{
 use disposition_model_common::Map;
 use disposition_taffy_model::{
     taffy::{self, AvailableSpace, Size, TaffyTree},
-    DimensionAndLod, EdgeDescriptionTaffyNodes, EdgeSpacerTaffyNodes, IrToTaffyError,
-    MdNodeTaffyIds, ProcessesIncluded, TaffyNodeKind, TaffyNodeMappings, TEXT_FONT_SIZE,
+    Dimension, DimensionAndLod, EdgeDescriptionTaffyNodes, EdgeSpacerTaffyNodes, IrToTaffyError,
+    MdNodeTaffyIds, ProcessesIncluded, TaffyNodeCtx, TaffyNodeKind, TaffyNodeMappings,
+    TEXT_FONT_SIZE,
 };
 use typed_builder::TypedBuilder;
 
@@ -29,6 +30,7 @@ use self::{
     taffy_diagram_node_builder::{FirstLevelNodesBuilt, TaffyDiagramNodeBuilder},
     taffy_node_build_context::NodeMeasureContext,
     text_measure::MONOSPACE_CHAR_WIDTH_RATIO,
+    u_turn_desc_space_reclaimer::UTurnDescSpaceReclaimer,
 };
 
 mod edge_description_builder;
@@ -47,6 +49,7 @@ mod taffy_diagram_node_builder;
 mod taffy_envelope_builder;
 mod taffy_node_build_context;
 mod text_measure;
+mod u_turn_desc_space_reclaimer;
 
 /// Maps an intermediate representation diagram to a `TaffyNodeMappings`.
 ///
@@ -538,32 +541,7 @@ impl IrToTaffyBuilder<'_> {
             edge_id_to_endpoint_node_ids: &edge_id_to_endpoint_node_ids,
         };
 
-        taffy_tree
-            .compute_layout_with_measure(
-                root,
-                Size::<AvailableSpace> {
-                    width: AvailableSpace::Definite(dimension.width()),
-                    height: AvailableSpace::Definite(dimension.height()),
-                },
-                |layout_input, _taffy_node_id, taffy_node_ctx, style| {
-                    // `compute_leaf_layout` applies the node's padding, border,
-                    // and size constraints to the measured content size.
-                    taffy::compute_leaf_layout(
-                        layout_input,
-                        style,
-                        |_calc_handle, _basis| 0.0,
-                        |known_dimensions, available_space| {
-                            node_measure_context.size_measure(
-                                known_dimensions,
-                                available_space,
-                                taffy_node_ctx,
-                                style,
-                            )
-                        },
-                    )
-                },
-            )
-            .expect("Expected layout computation to succeed.");
+        Self::layout_compute(&mut taffy_tree, root, dimension, &mut node_measure_context);
 
         // Merge collected edge label leaf nodes into the edge label taffy node
         // map now that all envelope nodes have been built.
@@ -627,7 +605,7 @@ impl IrToTaffyBuilder<'_> {
             edge_description_highlighted_spans.insert(edge_id, spans);
         }
 
-        std::iter::once(TaffyNodeMappings {
+        let mut taffy_node_mappings = TaffyNodeMappings {
             taffy_tree,
             node_inbuilt_to_taffy,
             node_id_to_taffy,
@@ -643,6 +621,56 @@ impl IrToTaffyBuilder<'_> {
             entity_image_spans,
             edge_description_image_spans,
             edge_grid_router_taffy_nodes,
-        })
+        };
+
+        let is_space_reclaimed =
+            UTurnDescSpaceReclaimer::reclaim(ir_diagram, &mut taffy_node_mappings);
+        if is_space_reclaimed {
+            Self::layout_compute(
+                &mut taffy_node_mappings.taffy_tree,
+                root,
+                dimension,
+                &mut node_measure_context,
+            );
+        }
+
+        std::iter::once(taffy_node_mappings)
+    }
+
+    /// Computes the position and size of every `taffy` node.
+    ///
+    /// Only sizes are measured, without syntax highlighting.
+    fn layout_compute(
+        taffy_tree: &mut TaffyTree<TaffyNodeCtx>,
+        root: taffy::NodeId,
+        dimension: &Dimension,
+        node_measure_context: &mut NodeMeasureContext<'_>,
+    ) {
+        taffy_tree
+            .compute_layout_with_measure(
+                root,
+                Size::<AvailableSpace> {
+                    width: AvailableSpace::Definite(dimension.width()),
+                    height: AvailableSpace::Definite(dimension.height()),
+                },
+                |layout_input, _taffy_node_id, taffy_node_ctx, style| {
+                    // `compute_leaf_layout` applies the node's padding, border,
+                    // and size constraints to the measured content size.
+                    taffy::compute_leaf_layout(
+                        layout_input,
+                        style,
+                        |_calc_handle, _basis| 0.0,
+                        |known_dimensions, available_space| {
+                            node_measure_context.size_measure(
+                                known_dimensions,
+                                available_space,
+                                taffy_node_ctx,
+                                style,
+                            )
+                        },
+                    )
+                },
+            )
+            .expect("Expected layout computation to succeed.");
     }
 }

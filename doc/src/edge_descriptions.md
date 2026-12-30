@@ -136,6 +136,10 @@ Orthogonal edges between ranks are routed around the boxes:
 - An edge that cannot be kept clear that way, e.g. a straight edge, turns before the boxes, passes
   them on a clear column, and turns back after them.
 
+Moving a description towards its node leaves the space it was laid out in empty. After routing,
+`IrToTaffyBuilder` uses `UTurnDescSpaceReclaimer` to pull the content after each moved description up
+by the distance moved, and computes the layout a second time.
+
 An edge that turns early to get past a box travels further along its next column. That column is
 moved at least two grid sizes from the columns of other edges by `EdgeGridColumnClearance`.
 
