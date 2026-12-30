@@ -1,6 +1,6 @@
 use crate::components::DispositionEditor;
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_signals, rsx, Element, Props, ReadableExt},
+    prelude::{component, dioxus_signals, dioxus_vdom, rsx, Element, Props, ReadableExt},
     signals::ReadSignal,
 };
 

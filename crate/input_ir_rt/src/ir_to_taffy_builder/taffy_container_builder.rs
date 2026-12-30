@@ -141,7 +141,10 @@ impl TaffyContainerBuilder {
             NodeInbuilt::Root,
             match dimension {
                 Dimension::NoLimit => Size::auto(),
-                _ => Size::from_lengths(dimension.width(), dimension.height()),
+                _ => Size {
+                    width: LengthPercentageAuto::length(dimension.width()),
+                    height: LengthPercentageAuto::length(dimension.height()),
+                },
             },
             &[tags_container, things_and_processes_container],
         );
@@ -332,10 +335,10 @@ impl TaffyContainerBuilder {
             // Rank containers must not shrink below their content size,
             // matching the per-rank `child_container_style`.
             flex_shrink: 0.0,
-            align_items: Some(AlignItems::FlexStart),
-            align_content: Some(AlignContent::FlexStart),
-            justify_items: Some(JustifyItems::FlexStart),
-            justify_content: Some(JustifyContent::FlexStart),
+            align_items: AlignItems::FLEX_START,
+            align_content: AlignContent::FLEX_START,
+            justify_items: JustifyItems::FLEX_START,
+            justify_content: JustifyContent::FLEX_START,
             gap: child_container_style.gap,
             ..Default::default()
         }
@@ -355,7 +358,7 @@ impl TaffyContainerBuilder {
         taffy_tree: &mut TaffyTree<TaffyNodeCtx>,
         node_layouts: &NodeLayouts<'_>,
         node_inbuilt: NodeInbuilt,
-        max_size: Size<taffy::style::Dimension>,
+        max_size: Size<LengthPercentageAuto>,
         child_node_ids: &[taffy::NodeId],
     ) -> taffy::NodeId {
         let tags_container_style =
@@ -380,7 +383,7 @@ impl TaffyContainerBuilder {
     pub(crate) fn taffy_container_style(
         node_layouts: &NodeLayouts<'_>,
         node_id: &Id,
-        max_size: Size<taffy::style::Dimension>,
+        max_size: Size<LengthPercentageAuto>,
     ) -> Style {
         node_layouts
             .get(node_id)
@@ -401,21 +404,24 @@ impl TaffyContainerBuilder {
                         bottom: LengthPercentage::length(flex_layout.padding_bottom()),
                     },
                     border: Rect::length(1.0f32),
-                    // We previously used `AlignItems::Stretch` because we want coordinates to be as
-                    // close to the top-left corner as possible, as well as resizing each node to be
-                    // as wide as the widest node which looks more visually aesthetic.
+                    // We previously used `AlignItems::Stretch` because we want
+                    // coordinates to be as close to the top-left corner as
+                    // possible, as well as resizing each node to be as wide as
+                    // the widest node which looks more visually aesthetic.
                     //
-                    // We now use `AlignItems::FlexStart` to align the content to the start of the
-                    // container, which ensures that the coordinates are as close to the top-left
-                    // corner as possible, as well as not inadvertently stretching nodes' height.
+                    // We now use `AlignItems::FlexStart` to align the content
+                    // to the start of the container, which ensures that the
+                    // coordinates are as close to the top-left
+                    // corner as possible, as well as not inadvertently
+                    // stretching nodes' height.
                     //
                     // If we use `AlignItems::Center`, the coordinates
-                    // may be negative when the content width exceeds the diagram dimension, and
-                    // starts outside the diagram bounds.
-                    align_items: Some(AlignItems::FlexStart),
-                    align_content: Some(AlignContent::Start),
-                    justify_items: Some(JustifyItems::Start),
-                    justify_content: Some(JustifyContent::Start),
+                    // may be negative when the content width exceeds the
+                    // diagram dimension, and starts outside the diagram bounds.
+                    align_items: AlignItems::FLEX_START,
+                    align_content: AlignContent::START,
+                    justify_items: JustifyItems::START,
+                    justify_content: JustifyContent::START,
                     gap: Size::length(flex_layout.gap()),
                     flex_direction: flex_direction_to_taffy(flex_layout.direction()),
                     flex_wrap: if flex_layout.wrap() {
@@ -478,11 +484,12 @@ impl TaffyContainerBuilder {
                             bottom: LengthPercentage::length(flex_layout.padding_bottom()),
                         },
                         border: Rect::length(1.0f32),
-                        align_items: Some(AlignItems::FlexStart),
-                        align_content: Some(AlignContent::FlexStart),
-                        justify_items: Some(JustifyItems::FlexStart),
-                        justify_content: Some(JustifyContent::FlexStart),
-                        // Gap between the text node and the child container node.
+                        align_items: AlignItems::FLEX_START,
+                        align_content: AlignContent::FLEX_START,
+                        justify_items: JustifyItems::FLEX_START,
+                        justify_content: JustifyContent::FLEX_START,
+                        // Gap between the text node and the child container
+                        // node.
                         gap: Size::length(flex_layout.gap()),
                         flex_direction: FlexDirection::Column,
                         flex_wrap: FlexWrap::NoWrap,

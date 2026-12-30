@@ -16,7 +16,7 @@ use disposition_taffy_model::{
     taffy::{self, Size, Style, TaffyTree},
     EdgeDescriptionTaffyNodes, EdgeSpacerCtx, EdgeSpacerTaffyNodes, TaffyNodeCtx,
 };
-use taffy::AlignSelf;
+use taffy::{AlignSelf, LengthPercentageAuto};
 
 use crate::{
     divergent_ancestor_ranks_calculator::DivergentAncestorRanksCalculator, EdgeIdGenerator,
@@ -528,10 +528,10 @@ impl EdgeSpacerBuilder {
                     Self::edge_spacer_length(render_options, entity_types, &edge_id);
                 let spacer_style = Style {
                     min_size: Size {
-                        width: taffy::Dimension::length(edge_spacer_length),
-                        height: taffy::Dimension::length(edge_spacer_length),
+                        width: LengthPercentageAuto::length(edge_spacer_length),
+                        height: LengthPercentageAuto::length(edge_spacer_length),
                     },
-                    align_self: Some(AlignSelf::Stretch),
+                    align_self: Some(AlignSelf::STRETCH),
                     ..Default::default()
                 };
 
@@ -625,10 +625,10 @@ impl EdgeSpacerBuilder {
         let edge_spacer_length = Self::edge_spacer_length(render_options, entity_types, &edge_id);
         let spacer_style = Style {
             min_size: Size {
-                width: taffy::Dimension::length(edge_spacer_length),
-                height: taffy::Dimension::length(edge_spacer_length),
+                width: LengthPercentageAuto::length(edge_spacer_length),
+                height: LengthPercentageAuto::length(edge_spacer_length),
             },
-            align_self: Some(AlignSelf::Stretch),
+            align_self: Some(AlignSelf::STRETCH),
             ..Default::default()
         };
 
@@ -907,10 +907,10 @@ impl EdgeSpacerBuilder {
         let edge_spacer_length = Self::edge_spacer_length(render_options, entity_types, edge_id);
         let spacer_style = Style {
             min_size: Size {
-                width: taffy::Dimension::length(edge_spacer_length),
-                height: taffy::Dimension::length(edge_spacer_length),
+                width: LengthPercentageAuto::length(edge_spacer_length),
+                height: LengthPercentageAuto::length(edge_spacer_length),
             },
-            align_self: Some(AlignSelf::Stretch),
+            align_self: Some(AlignSelf::STRETCH),
             ..Default::default()
         };
 
@@ -1224,10 +1224,10 @@ impl EdgeSpacerBuilder {
         let edge_spacer_length = Self::edge_spacer_length(render_options, entity_types, edge_id);
         let spacer_style = Style {
             min_size: Size {
-                width: taffy::Dimension::length(edge_spacer_length),
-                height: taffy::Dimension::length(edge_spacer_length),
+                width: LengthPercentageAuto::length(edge_spacer_length),
+                height: LengthPercentageAuto::length(edge_spacer_length),
             },
-            align_self: Some(AlignSelf::Stretch),
+            align_self: Some(AlignSelf::STRETCH),
             ..Default::default()
         };
 

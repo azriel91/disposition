@@ -5,7 +5,12 @@
 //! settings. Uses radio buttons for each option group.
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{
+        div::div, fieldset::fieldset, h3::h3, input::input, label::label, legend::legend, p::p,
+        GlobalAttributesExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, InputExtension, Props},
     signals::{ReadableExt, Signal, WritableExt},
 };
 use disposition::{

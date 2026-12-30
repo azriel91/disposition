@@ -15,8 +15,10 @@
 
 use dioxus::{
     document,
+    events::EventsExtension,
     hooks::use_effect,
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Key, Props},
+    html::{div::div, GlobalAttributesExtension, GlobalAttributesTabindexExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Key, NamedKey, Props},
     signals::{Signal, WritableExt},
 };
 
@@ -79,7 +81,7 @@ pub fn ThingHierarchyRows(mut focus_index: Signal<Option<usize>>, children: Elem
 
             // === Keyboard shortcuts (container-level) === //
             onkeydown: move |evt| {
-                if evt.key() == Key::Enter {
+                if evt.key() == Key::Named(NamedKey::Enter) {
                     evt.prevent_default();
                     document::eval(JS_FOCUS_FIRST_ROW);
                 }

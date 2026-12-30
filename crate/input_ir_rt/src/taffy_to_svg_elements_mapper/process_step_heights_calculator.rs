@@ -1,7 +1,7 @@
 use disposition_ir_model::{entity::EntityType, node::NodeId, IrDiagram};
 use disposition_model_common::Set;
 use disposition_taffy_model::{NodeIdToTaffyNodeIds, TaffyNodeCtx};
-use taffy::TaffyTree;
+use taffy::{Layout, TaffyTree};
 
 use crate::taffy_to_svg_elements_mapper::ProcessStepsHeight;
 
@@ -48,11 +48,11 @@ impl ProcessStepHeightsCalculator {
                     let wrapper_taffy_node_id = node_to_taffy_node_ids.wrapper_taffy_node_id();
                     let process_node_text_height = taffy_tree
                         .layout(text_taffy_node_id)
-                        .map(|layout| layout.size.height.min(layout.content_size.height))
+                        .map(Self::layout_height_clamped_to_content)
                         .unwrap_or(0.0);
                     let process_node_total_height = taffy_tree
                         .layout(wrapper_taffy_node_id)
-                        .map(|layout| layout.size.height.min(layout.content_size.height))
+                        .map(Self::layout_height_clamped_to_content)
                         .unwrap_or(0.0);
 
                     process_node_total_height - process_node_text_height
@@ -68,5 +68,18 @@ impl ProcessStepHeightsCalculator {
             });
 
         process_steps_height
+    }
+
+    /// Returns the node's height, limited to the height that its content takes
+    /// up, e.g. `152.0`.
+    ///
+    /// `taffy`'s `scrollable_overflow_rect` excludes the top border and bottom
+    /// padding, so both are added to the content height.
+    pub(crate) fn layout_height_clamped_to_content(layout: &Layout) -> f32 {
+        let overflow_rect = layout.scrollable_overflow_rect;
+        let content_height = overflow_rect.bottom() - overflow_rect.top()
+            + layout.border.top
+            + layout.padding.bottom;
+        layout.size.height.min(content_height)
     }
 }

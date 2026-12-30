@@ -1,6 +1,7 @@
 use crate::{editor_state::EditorState, hooks::use_dark_mode_provider, Route};
-use dioxus::prelude::{
-    component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Link, Outlet,
+use dioxus::{
+    html::{div::div, GlobalAttributesExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Link, Outlet},
 };
 
 use super::theme_toggle::ThemeToggle;

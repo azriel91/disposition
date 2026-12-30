@@ -1,10 +1,16 @@
+use dioxus::{
+    events::EventsExtension,
+    html::{path::path, span::span, GlobalAttributesTitleExtension, SvgAttributesExtension},
+};
 use std::time::Duration;
 
 use dioxus::{
     hooks::use_signal,
-    prelude::{
-        component, debug, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props,
+    html::{
+        button::button, rect::rect, svg::svg, GlobalAttributesExtension,
+        GlobalAttributesTabindexExtension,
     },
+    prelude::{component, debug, dioxus_signals, dioxus_vdom, html, rsx, Element, Props},
     signals::{Memo, WritableExt},
 };
 

@@ -1,10 +1,12 @@
 pub use self::tab_details::TabDetails;
+use dioxus::{
+    html::{div::div, input::input, label::label, GlobalAttributesExtension},
+    prelude::InputExtension,
+};
 
 mod tab_details;
 
-use dioxus::prelude::{
-    component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props,
-};
+use dioxus::prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props};
 
 /// Static CSS `id` values for tab inputs, listed so the Tailwind CSS scanner
 /// detects them alongside their corresponding `group-[:has(...)]` panel

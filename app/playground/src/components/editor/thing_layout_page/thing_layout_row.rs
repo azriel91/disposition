@@ -18,8 +18,15 @@
 //! - **Ctrl+Shift+K** (on row): remove the current entry.
 
 use dioxus::{
+    events::EventsExtension,
+    html::{
+        button::button, div::div, option::option, select::select, span::span,
+        GlobalAttributesExtension, GlobalAttributesTabindexExtension,
+        GlobalAttributesTitleExtension,
+    },
     prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Callback, Element, Props,
+        component, dioxus_signals, dioxus_vdom, html, rsx, Callback, Element, OptionExtension,
+        Props, SelectExtension,
     },
     signals::{ReadableExt, Signal, WritableExt},
 };

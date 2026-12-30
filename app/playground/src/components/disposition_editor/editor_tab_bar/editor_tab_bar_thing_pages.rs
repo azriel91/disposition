@@ -1,5 +1,7 @@
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Key, Props},
+    events::EventsExtension,
+    html::{span::span, GlobalAttributesExtension, GlobalAttributesTabindexExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Key, NamedKey, Props},
     signals::{ReadableExt, Signal, WritableExt},
 };
 
@@ -42,7 +44,7 @@ pub fn EditorTabBarThingPages(active_page: Signal<EditorPage>) -> Element {
                             let page = thing_sub_page_key.clone();
                             move |evt| {
                                 let activate = match evt.key() {
-                                    Key::Enter => true,
+                                    Key::Named(NamedKey::Enter) => true,
                                     Key::Character(ref c) if c == " " => true,
                                     _ => false,
                                 };

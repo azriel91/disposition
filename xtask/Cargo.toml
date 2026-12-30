@@ -16,4 +16,4 @@ workspace = true
 # Drives `wasm-bindgen` as a library, so no globally-installed CLI is needed and
 # the version always matches the worker crate. Keep this pin equal to the
 # `wasm-bindgen` version resolved in `Cargo.lock`.
-wasm-bindgen-cli-support = "=0.2.121"
+wasm-bindgen-cli-support = "=0.2.131"

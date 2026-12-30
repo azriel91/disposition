@@ -5,7 +5,7 @@ things:
     t_b_00: {}
   t_c_0:
     t_c_00: {}
-    t_c_01:
+    t_c_01: {}
 thing_dependencies:
   edge_dep_a_00_c_00:
     kind: sequence

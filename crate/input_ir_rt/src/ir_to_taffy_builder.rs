@@ -440,12 +440,21 @@ impl IrToTaffyBuilder<'_> {
                     width: AvailableSpace::Definite(dimension.width()),
                     height: AvailableSpace::Definite(dimension.height()),
                 },
-                |known_dimensions, available_space, _taffy_node_id, taffy_node_ctx, style| {
-                    node_measure_context.size_measure(
-                        known_dimensions,
-                        available_space,
-                        taffy_node_ctx,
+                |layout_input, _taffy_node_id, taffy_node_ctx, style| {
+                    // `compute_leaf_layout` applies the node's padding, border,
+                    // and size constraints to the measured content size.
+                    taffy::compute_leaf_layout(
+                        layout_input,
                         style,
+                        |_calc_handle, _basis| 0.0,
+                        |known_dimensions, available_space| {
+                            node_measure_context.size_measure(
+                                known_dimensions,
+                                available_space,
+                                taffy_node_ctx,
+                                style,
+                            )
+                        },
                     )
                 },
             )

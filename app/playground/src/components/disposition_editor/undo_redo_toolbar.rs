@@ -10,7 +10,12 @@
 
 use dioxus::{
     document,
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{
+        button::button, div::div, path::path, svg::svg, GlobalAttributesExtension,
+        GlobalAttributesTitleExtension, SvgAttributesExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, ButtonExtension, Element, Props},
     signals::{ReadableExt, Signal, WritableExt},
 };
 use disposition::input_model::InputDiagram;

@@ -1,5 +1,5 @@
 use dioxus::{
-    prelude::{dioxus_core, dioxus_router, dioxus_signals, rsx, VNode},
+    prelude::{dioxus_router, dioxus_signals, dioxus_vdom, rsx, VNode},
     router::Routable,
 };
 
@@ -19,8 +19,9 @@ use crate::{
 #[allow(clippy::large_enum_variant)] // TODO: `EditorState` is large (1328
                                      // bytes), we need to box things inside it.
 pub enum Route {
-    // The layout attribute defines a wrapper for all routes under the layout. Layouts are great
-    // for wrapping many routes with a common UI like a navbar.
+    // The layout attribute defines a wrapper for all routes under the layout.
+    // Layouts are great for wrapping many routes with a common UI like a
+    // navbar.
     #[layout(Navbar)]
     // The route attribute defines the URL pattern that a specific route matches. If that pattern
     // matches the URL, the component for that route will be rendered. The component name that

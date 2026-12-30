@@ -4,8 +4,13 @@
 //! embeds a [`ThemeStylesEditor`] targeting that specific type key.
 
 use dioxus::{
+    events::EventsExtension,
     hooks::use_context,
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    html::{
+        button::button, div::div, input::input, label::label, span::span,
+        GlobalAttributesExtension, GlobalAttributesTabindexExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, InputExtension, Props},
     signals::{Memo, ReadableExt, Signal, WritableExt},
 };
 use disposition::input_model::InputDiagram;

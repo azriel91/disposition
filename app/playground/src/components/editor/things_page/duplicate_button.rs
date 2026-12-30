@@ -1,7 +1,12 @@
 use dioxus::{
     core::Callback,
-    html::MouseEvent,
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{
+        button::button, path::path, rect::rect, svg::svg, GlobalAttributesExtension,
+        GlobalAttributesTabindexExtension, GlobalAttributesTitleExtension, MouseEvent,
+        SvgAttributesExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props},
 };
 
 use crate::components::editor::common::FieldNav;

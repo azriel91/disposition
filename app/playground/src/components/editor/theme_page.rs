@@ -17,8 +17,15 @@ pub(crate) mod types_styles_section;
 
 use crate::components::editor::common::RenameRefocus;
 use dioxus::{
+    events::EventsExtension,
     hooks::{use_context, use_signal},
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    html::{
+        button::button, div::div, h3::h3, h4::h4, p::p, textarea::textarea,
+        GlobalAttributesExtension, GlobalAttributesTabindexExtension,
+    },
+    prelude::{
+        component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props, TextareaExtension,
+    },
     signals::{Memo, ReadableExt, Signal, WritableExt},
 };
 use disposition::input_model::{

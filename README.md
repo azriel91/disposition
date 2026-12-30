@@ -72,15 +72,15 @@ Install `dx` (dioxus build tool):
 
 ```bash
 cargo install cargo-binstall
-cargo binstall dioxus-cli
+cargo binstall dioxus-cli@0.8.0-alpha.4
 ```
 
-Run `dx serve` in `app/playground`:
+Run the following command:
 
 ```bash
 cargo run -p xtask -- build-worker        # rebuild whenever LSP code changes
 cd app/playground
-dx serve --platform web --features lsp-worker
+dx serve --addr 0.0.0.0 --hot-patch false --features lsp-worker -p disposition_playground
 ```
 
 

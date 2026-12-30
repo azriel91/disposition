@@ -1,6 +1,9 @@
 use dioxus::{
-    html::GlobalAttributesExtension,
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Link, Props},
+    html::{
+        code::code, div::div, h3::h3, li::li, ol::ol, p::p, small::small, span::span, ul::ul,
+        GlobalAttributesExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Link, Props},
 };
 
 /// Page that explains how `disposition` came to be.

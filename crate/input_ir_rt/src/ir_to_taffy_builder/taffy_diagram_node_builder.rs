@@ -335,7 +335,7 @@ impl TaffyDiagramNodeBuilder {
                 let label_wrapper_style = Style {
                     display: Display::Flex,
                     flex_direction: FlexDirection::Row,
-                    align_items: Some(AlignItems::Center),
+                    align_items: AlignItems::CENTER,
                     gap: Size::length(4.0f32),
                     ..label_wrapper_style
                 };
@@ -431,20 +431,20 @@ impl TaffyDiagramNodeBuilder {
                 // `EdgeSpacerBuilder::build_text_content_spacers`), where the
                 // label band is a horizontal strip and the spacers sit in a row
                 // to its right. The label stays above the ranks in both, so the
-                // same row layout -- and the `margin.bottom` jog room between the
-                // label and the adjacent rank -- applies to each.
+                // same row layout -- and the `margin.bottom` jog room between
+                // the label and the adjacent rank -- applies to each.
                 flex_direction: FlexDirection::Row,
-                align_items: Some(AlignItems::Stretch),
+                align_items: AlignItems::STRETCH,
                 gap: Size::length(TEXT_CONTENT_SPACER_GAP_PX),
                 // Enlarge only the gap below the label (text band -> rank 0) so
-                // each traversing edge's return jog -- from the text-band column
-                // back to its rank column -- has room to be staggered to a
-                // distinct depth. Only jogging (non-direct) edges are counted:
-                // direct-curvature edges keep a zero-width spacer in the row for
-                // x-layout stability but never draw a jog, so they must not
-                // inflate this band (which would over-spread the jog depths).
-                // Taffy adds this margin on top of the wrapper column's own gap,
-                // leaving the inter-rank gaps untouched.
+                // each traversing edge's return jog -- from the text-band
+                // column back to its rank column -- has room to be staggered to
+                // a distinct depth. Only jogging (non-direct) edges are
+                // counted: direct-curvature edges keep a zero-width spacer in
+                // the row for x-layout stability but never draw a jog, so they
+                // must not inflate this band (which would over-spread the jog
+                // depths). Taffy adds this margin on top of the wrapper
+                // column's own gap, leaving the inter-rank gaps untouched.
                 margin: Rect {
                     left: LengthPercentageAuto::length(0.0),
                     right: LengthPercentageAuto::length(0.0),
@@ -613,7 +613,7 @@ impl TaffyDiagramNodeBuilder {
                 let label_wrapper_style = Style {
                     display: Display::Flex,
                     flex_direction: FlexDirection::Row,
-                    align_items: Some(AlignItems::Center),
+                    align_items: AlignItems::CENTER,
                     gap: Size::length(4.0f32),
                     ..Default::default()
                 };
@@ -1002,7 +1002,7 @@ impl TaffyDiagramNodeBuilder {
                 Style {
                     display: Display::Flex,
                     flex_direction: FlexDirection::Row,
-                    align_items: Some(AlignItems::Center),
+                    align_items: AlignItems::CENTER,
                     gap: Size::length(4.0f32),
                     ..Default::default()
                 },

@@ -6,9 +6,14 @@
 
 use dioxus::{
     document,
+    events::EventsExtension,
+    html::{
+        div::div, span::span, GlobalAttributesExtension, GlobalAttributesTabindexExtension,
+        GlobalAttributesTitleExtension,
+    },
     prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Key,
-        ModifiersInteraction, Props,
+        component, dioxus_signals, dioxus_vdom, html, rsx, Element, Key, ModifiersInteraction,
+        NamedKey, Props,
     },
     signals::{ReadableExt, Signal, WritableExt},
 };
@@ -134,7 +139,7 @@ pub fn ThingHierarchyRow(
                 let shift = evt.modifiers().shift();
 
                 match evt.key() {
-                    Key::ArrowUp if ctrl => {
+                    Key::Named(NamedKey::ArrowUp) if ctrl => {
                         evt.prevent_default();
                         // Focus the first sibling row.
                         document::eval(
@@ -144,7 +149,7 @@ pub fn ThingHierarchyRow(
                                 ?.focus()",
                         );
                     }
-                    Key::ArrowDown if ctrl => {
+                    Key::Named(NamedKey::ArrowDown) if ctrl => {
                         evt.prevent_default();
                         // Focus the last sibling row.
                         document::eval(
@@ -154,7 +159,7 @@ pub fn ThingHierarchyRow(
                                 ?.focus()",
                         );
                     }
-                    Key::ArrowUp if alt => {
+                    Key::Named(NamedKey::ArrowUp) if alt => {
                         evt.prevent_default();
                         if let Some(new_idx) = ThingLayoutOps::entry_move_up(
                             &mut input_diagram.write(),
@@ -163,7 +168,7 @@ pub fn ThingHierarchyRow(
                             focus_index.set(Some(new_idx));
                         }
                     }
-                    Key::ArrowDown if alt => {
+                    Key::Named(NamedKey::ArrowDown) if alt => {
                         evt.prevent_default();
                         if let Some(new_idx) = ThingLayoutOps::entry_move_down(
                             &mut input_diagram.write(),
@@ -172,7 +177,7 @@ pub fn ThingHierarchyRow(
                             focus_index.set(Some(new_idx));
                         }
                     }
-                    Key::ArrowUp => {
+                    Key::Named(NamedKey::ArrowUp) => {
                         evt.prevent_default();
                         // Focus the previous sibling row.
                         document::eval(
@@ -181,7 +186,7 @@ pub fn ThingHierarchyRow(
                                 ?.focus()",
                         );
                     }
-                    Key::ArrowDown => {
+                    Key::Named(NamedKey::ArrowDown) => {
                         evt.prevent_default();
                         // Focus the next sibling row.
                         document::eval(
@@ -190,7 +195,7 @@ pub fn ThingHierarchyRow(
                                 ?.focus()",
                         );
                     }
-                    Key::Escape => {
+                    Key::Named(NamedKey::Escape) => {
                         evt.prevent_default();
                         // Return focus to the parent ThingHierarchyRows
                         // container.
@@ -200,7 +205,7 @@ pub fn ThingHierarchyRow(
                                 ?.focus()",
                         );
                     }
-                    Key::Tab if shift => {
+                    Key::Named(NamedKey::Tab) if shift => {
                         evt.prevent_default();
                         if let Some(new_idx) = ThingLayoutOps::entry_outdent(
                             &mut input_diagram.write(),
@@ -209,7 +214,7 @@ pub fn ThingHierarchyRow(
                             focus_index.set(Some(new_idx));
                         }
                     }
-                    Key::Tab => {
+                    Key::Named(NamedKey::Tab) => {
                         evt.prevent_default();
                         if let Some(new_idx) = ThingLayoutOps::entry_indent(
                             &mut input_diagram.write(),

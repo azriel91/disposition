@@ -6,8 +6,13 @@
 //! controls plus an "add alias" button.
 
 use dioxus::{
+    events::EventsExtension,
     hooks::use_context,
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    html::{
+        button::button, div::div, input::input, label::label, GlobalAttributesExtension,
+        GlobalAttributesTabindexExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, InputExtension, Props},
     signals::{Memo, ReadableExt, Signal, WritableExt},
 };
 use disposition::{

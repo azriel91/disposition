@@ -13,7 +13,7 @@
 use dioxus::{
     document::{Link, Script},
     prelude::{
-        asset, component, dioxus_core, dioxus_signals, manganis, rsx, Asset, Element, Router,
+        asset, component, dioxus_signals, dioxus_vdom, manganis, rsx, Asset, Element, Router,
     },
 };
 

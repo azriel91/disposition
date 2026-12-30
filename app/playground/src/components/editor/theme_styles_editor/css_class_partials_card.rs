@@ -20,9 +20,13 @@
 //! When collapsed, shows the entry key and number of attributes.
 
 use dioxus::{
+    events::EventsExtension,
+    html::{
+        button::button, div::div, span::span, GlobalAttributesExtension,
+        GlobalAttributesTabindexExtension,
+    },
     prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, rsx, use_context, Element, Memo,
-        Props,
+        component, dioxus_signals, dioxus_vdom, html, rsx, use_context, Element, Memo, Props,
     },
     signals::{ReadableExt, Signal, WritableExt},
 };

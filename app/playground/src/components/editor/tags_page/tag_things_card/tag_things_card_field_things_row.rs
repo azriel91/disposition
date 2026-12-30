@@ -28,8 +28,13 @@
 //! [`TagThingsCard`]: super::TagThingsCard
 
 use dioxus::{
+    events::EventsExtension,
+    html::{
+        button::button, div::div, input::input, span::span, GlobalAttributesExtension,
+        GlobalAttributesTabindexExtension,
+    },
     prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Callback, Element, Props,
+        component, dioxus_signals, dioxus_vdom, html, rsx, Callback, Element, InputExtension, Props,
     },
     signals::{ReadableExt, Signal, WritableExt},
 };

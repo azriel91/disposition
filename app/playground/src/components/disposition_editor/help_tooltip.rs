@@ -5,10 +5,10 @@
 
 use dioxus::{
     core::spawn,
+    events::EventsExtension,
     hooks::{use_effect, use_signal},
-    prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, document, rsx, Element, Props,
-    },
+    html::{div::div, span::span, GlobalAttributesExtension, GlobalAttributesTitleExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, document, html, rsx, Element, Props},
     signals::{ReadableExt, Signal, WritableExt},
 };
 

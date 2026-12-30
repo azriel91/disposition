@@ -1,5 +1,10 @@
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, info, rsx, Element, Props},
+    events::EventsExtension,
+    html::{div::div, label::label, textarea::textarea, GlobalAttributesExtension},
+    prelude::{
+        component, dioxus_signals, dioxus_vdom, html, info, rsx, Element, LabelExtension, Props,
+        TextareaExtension,
+    },
     signals::{ReadableExt, Signal, WritableExt},
 };
 

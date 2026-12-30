@@ -23,7 +23,7 @@ use dioxus::{
     core::Event,
     document,
     html::KeyboardData,
-    prelude::{Callback, Key, ModifiersInteraction},
+    prelude::{Callback, Key, ModifiersInteraction, NamedKey},
     signals::{Signal, WritableExt},
 };
 
@@ -92,13 +92,13 @@ impl RowComponent {
 
             match evt.key() {
                 // === Alt+Shift: insert new row === //
-                Key::ArrowUp if alt && shift => {
+                Key::Named(NamedKey::ArrowUp) if alt && shift => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     on_add.call(index);
                     focus_index.set(Some(index));
                 }
-                Key::ArrowDown if alt && shift => {
+                Key::Named(NamedKey::ArrowDown) if alt && shift => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     let insert_at = index + 1;
@@ -117,7 +117,7 @@ impl RowComponent {
                 }
 
                 // === Alt: reorder === //
-                Key::ArrowUp if alt => {
+                Key::Named(NamedKey::ArrowUp) if alt => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if can_move_up {
@@ -125,7 +125,7 @@ impl RowComponent {
                         focus_index.set(Some(index - 1));
                     }
                 }
-                Key::ArrowDown if alt => {
+                Key::Named(NamedKey::ArrowDown) if alt => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if can_move_down {
@@ -135,14 +135,14 @@ impl RowComponent {
                 }
 
                 // === Ctrl: jump to first / last === //
-                Key::ArrowUp if ctrl => {
+                Key::Named(NamedKey::ArrowUp) if ctrl => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if !is_first {
                         document::eval(&KeyboardNav::js_focus_first_entry(row_data_attr));
                     }
                 }
-                Key::ArrowDown if ctrl => {
+                Key::Named(NamedKey::ArrowDown) if ctrl => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if !is_last {
@@ -151,14 +151,14 @@ impl RowComponent {
                 }
 
                 // === Plain arrows: prev / next row === //
-                Key::ArrowUp => {
+                Key::Named(NamedKey::ArrowUp) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if !is_first {
                         document::eval(&KeyboardNav::js_focus_prev_entry(row_data_attr));
                     }
                 }
-                Key::ArrowDown => {
+                Key::Named(NamedKey::ArrowDown) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if !is_last {
@@ -167,14 +167,14 @@ impl RowComponent {
                 }
 
                 // === Enter: focus first input inside row === //
-                Key::Enter => {
+                Key::Named(NamedKey::Enter) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     document::eval(&KeyboardNav::js_focus_first_field());
                 }
 
                 // === Escape: focus parent card === //
-                Key::Escape => {
+                Key::Named(NamedKey::Escape) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     document::eval(&KeyboardNav::js_focus_parent_entry(card_data_attr));
@@ -184,7 +184,7 @@ impl RowComponent {
                 // Within the row list, Tab/Shift+Tab moves between sibling
                 // rows. At the boundaries (first row Shift+Tab, last row
                 // Tab), focus breaks out to the next/prev card-level field.
-                Key::Tab if shift && is_first => {
+                Key::Named(NamedKey::Tab) if shift && is_first => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     document::eval(&KeyboardNav::js_tab_prev_field_from(
@@ -192,7 +192,7 @@ impl RowComponent {
                         row_data_attr,
                     ));
                 }
-                Key::Tab if !shift && is_last => {
+                Key::Named(NamedKey::Tab) if !shift && is_last => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     document::eval(&KeyboardNav::js_tab_next_field_from(
@@ -200,12 +200,12 @@ impl RowComponent {
                         row_data_attr,
                     ));
                 }
-                Key::Tab if shift => {
+                Key::Named(NamedKey::Tab) if shift => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     document::eval(&KeyboardNav::js_focus_prev_entry(row_data_attr));
                 }
-                Key::Tab => {
+                Key::Named(NamedKey::Tab) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     document::eval(&KeyboardNav::js_focus_next_entry(row_data_attr));
@@ -277,13 +277,13 @@ impl RowComponent {
 
             match evt.key() {
                 // === Alt+Shift: insert new row === //
-                Key::ArrowUp if alt && shift => {
+                Key::Named(NamedKey::ArrowUp) if alt && shift => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     on_add.call(index);
                     focus_index.set(Some(index));
                 }
-                Key::ArrowDown if alt && shift => {
+                Key::Named(NamedKey::ArrowDown) if alt && shift => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     let insert_at = index + 1;
@@ -300,7 +300,7 @@ impl RowComponent {
                 }
 
                 // === Alt: reorder === //
-                Key::ArrowUp if alt => {
+                Key::Named(NamedKey::ArrowUp) if alt => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if can_move_up {
@@ -308,7 +308,7 @@ impl RowComponent {
                         focus_index.set(Some(index - 1));
                     }
                 }
-                Key::ArrowDown if alt => {
+                Key::Named(NamedKey::ArrowDown) if alt => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if can_move_down {
@@ -318,7 +318,7 @@ impl RowComponent {
                 }
 
                 // === Tab / Shift+Tab: cycle within the card === //
-                Key::Tab => {
+                Key::Named(NamedKey::Tab) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if shift {
@@ -329,19 +329,22 @@ impl RowComponent {
                 }
 
                 // === Escape: focus parent row wrapper === //
-                Key::Escape => {
+                Key::Named(NamedKey::Escape) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     document::eval(&KeyboardNav::js_focus_parent_entry(row_data_attr));
                 }
 
                 // === Enter: stop propagation (allow native behaviour) === //
-                Key::Enter => {
+                Key::Named(NamedKey::Enter) => {
                     evt.stop_propagation();
                 }
 
                 // === Arrow keys: stop propagation (cursor / select nav) === //
-                Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight => {
+                Key::Named(NamedKey::ArrowUp)
+                | Key::Named(NamedKey::ArrowDown)
+                | Key::Named(NamedKey::ArrowLeft)
+                | Key::Named(NamedKey::ArrowRight) => {
                     evt.stop_propagation();
                 }
 

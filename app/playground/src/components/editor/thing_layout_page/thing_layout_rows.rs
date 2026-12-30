@@ -6,8 +6,9 @@
 //!
 //! [`ThingLayoutRow`]: super::thing_layout_row::ThingLayoutRow
 
-use dioxus::prelude::{
-    component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props,
+use dioxus::{
+    html::{div::div, h3::h3, p::p, GlobalAttributesExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props},
 };
 
 use crate::components::editor::common::SECTION_HEADING;

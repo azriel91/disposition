@@ -5,14 +5,20 @@
 //! controls whether the `focus_field` is included so the recipient's
 //! browser focuses the same field the sharer was editing.
 
+use dioxus::{
+    events::EventsExtension,
+    html::{
+        button::button, div::div, input::input, label::label, span::span, GlobalAttributesExtension,
+    },
+    prelude::{InputExtension, NamedKey},
+};
 use std::time::Duration;
 
 use dioxus::{
     core::spawn,
     hooks::{use_effect, use_memo, use_signal},
     prelude::{
-        component, debug, dioxus_core, dioxus_elements, dioxus_signals, document, rsx, Element,
-        Key, Props,
+        component, debug, dioxus_signals, dioxus_vdom, document, html, rsx, Element, Key, Props,
     },
     signals::{ReadableExt, Signal, WritableExt},
 };
@@ -230,7 +236,7 @@ pub fn ShareModal(
                 onclick: |evt| evt.stop_propagation(),
                 // Escape key closes the modal.
                 onkeydown: move |evt| {
-                    if evt.key() == Key::Escape {
+                    if evt.key() == Key::Named(NamedKey::Escape) {
                         evt.prevent_default();
                         evt.stop_propagation();
                         on_hide();

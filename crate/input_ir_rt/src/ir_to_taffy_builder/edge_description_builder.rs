@@ -629,7 +629,7 @@ impl EdgeDescriptionBuilder {
             DiagramLod::Simple => {
                 // Legacy path: single leaf with EdgeDescription context.
                 let description_style = Style {
-                    align_self: Some(AlignSelf::Stretch),
+                    align_self: Some(AlignSelf::STRETCH),
                     margin: description_margin,
                     ..Default::default()
                 };
