@@ -2,10 +2,10 @@ use disposition_ir_model::node::NodeInbuilt;
 use taffy::TaffyTree;
 
 use crate::{
-    EdgeIdToEdgeDescriptionTaffyNodes, EdgeIdToEdgeLabelTaffyNodeIds, EdgeIdToEdgeSpacerTaffyNodes,
-    EdgeIdToHighlightedSpans, EdgeIdToImageSpans, EntityHighlightedSpans,
-    NodeIdToEnvelopeTaffyNode, NodeIdToImageSpans, NodeIdToMdNodeTaffyIds, NodeIdToTaffyNodeIds,
-    NodeInbuiltToTaffyNode, TaffyNodeCtx, TaffyNodeToKind, TaffyNodeToNodeId,
+    EdgeGridRouterTaffyNode, EdgeIdToEdgeDescriptionTaffyNodes, EdgeIdToEdgeLabelTaffyNodeIds,
+    EdgeIdToEdgeSpacerTaffyNodes, EdgeIdToHighlightedSpans, EdgeIdToImageSpans,
+    EntityHighlightedSpans, NodeIdToEnvelopeTaffyNode, NodeIdToImageSpans, NodeIdToMdNodeTaffyIds,
+    NodeIdToTaffyNodeIds, NodeInbuiltToTaffyNode, TaffyNodeCtx, TaffyNodeToKind, TaffyNodeToNodeId,
 };
 
 /// The taffy tree and mappings from each IR node ID to its `taffy` node ID.
@@ -87,6 +87,9 @@ pub struct TaffyNodeMappings<'id> {
     /// Keyed by `EdgeId`. Absent for edges using the legacy single-leaf path
     /// or edges without inline images.
     pub edge_description_image_spans: EdgeIdToImageSpans<'id>,
+    /// `EdgeGridRouter` leaves in the gaps between node ranks, with the edges
+    /// that reserve a row in each leaf.
+    pub edge_grid_router_taffy_nodes: Vec<EdgeGridRouterTaffyNode<'id>>,
 }
 
 impl<'id> PartialEq for TaffyNodeMappings<'id> {
@@ -110,6 +113,7 @@ impl<'id> PartialEq for TaffyNodeMappings<'id> {
             && self.md_node_taffy_ids == other.md_node_taffy_ids
             && self.entity_image_spans == other.entity_image_spans
             && self.edge_description_image_spans == other.edge_description_image_spans
+            && self.edge_grid_router_taffy_nodes == other.edge_grid_router_taffy_nodes
     }
 }
 

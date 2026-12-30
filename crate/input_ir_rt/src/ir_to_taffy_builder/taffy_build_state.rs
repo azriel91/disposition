@@ -2,7 +2,7 @@ use disposition_ir_model::node::NodeId;
 use disposition_model_common::Map;
 use disposition_taffy_model::{
     taffy::{self, TaffyTree},
-    MdNodeTaffyIds, NodeToTaffyNodeIds, TaffyNodeCtx, TaffyNodeKind,
+    EdgeGridRouterTaffyNode, MdNodeTaffyIds, NodeToTaffyNodeIds, TaffyNodeCtx, TaffyNodeKind,
 };
 
 use super::taffy_node_build_context::EdgeLabelLeafBuilt;
@@ -36,4 +36,6 @@ pub(crate) struct TaffyBuildState<'ctx> {
     pub(crate) edge_label_leaf_builts: &'ctx mut Vec<EdgeLabelLeafBuilt>,
     /// Accumulator for md node taffy IDs built across all diagram nodes.
     pub(crate) md_node_taffy_ids: &'ctx mut Map<NodeId<'static>, MdNodeTaffyIds>,
+    /// Accumulator for the `EdgeGridRouter` leaves in the rank gaps.
+    pub(crate) edge_grid_router_taffy_nodes: &'ctx mut Vec<EdgeGridRouterTaffyNode<'static>>,
 }

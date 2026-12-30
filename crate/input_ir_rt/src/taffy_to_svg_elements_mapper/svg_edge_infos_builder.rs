@@ -10,12 +10,12 @@ use disposition_model_common::{
     edge::EdgeCurvature, entity::EntityType, theme::Css, Id, Map, RankDir,
 };
 use disposition_svg_model::{
-    EdgePathBounds, EdgePathMidpoint, EdgeRoutingDiagnostic, EdgeRoutingDiagnostics,
-    OrthoProtrusionParams, RankGapEntryDiagnostic, SvgEdgeInfo, SvgNodeInfo,
+    EdgeGridRowDiagnostic, EdgePathBounds, EdgePathMidpoint, EdgeRoutingDiagnostic,
+    EdgeRoutingDiagnostics, OrthoProtrusionParams, SvgEdgeInfo, SvgNodeInfo,
 };
 use disposition_taffy_model::{
-    taffy::TaffyTree, EdgeIdToEdgeDescriptionTaffyNodes, EdgeIdToEdgeLabelTaffyNodeIds,
-    EdgeIdToEdgeSpacerTaffyNodes, TaffyNodeCtx,
+    taffy::TaffyTree, EdgeGridRouterTaffyNode, EdgeIdToEdgeDescriptionTaffyNodes,
+    EdgeIdToEdgeLabelTaffyNodeIds, EdgeIdToEdgeSpacerTaffyNodes, TaffyNodeCtx,
 };
 use kurbo::Shape;
 
@@ -26,6 +26,7 @@ use crate::{
     input_to_ir_diagram_mapper::tailwind_focus_mode::TailwindFocusMode,
     taffy_to_svg_elements_mapper::{
         edge_face_contact_tracker::{EdgeFaceContactTracker, CONTACT_GAP_MIN_PX},
+        edge_grid_router::{EdgeGridEdge, EdgeGridRoute, EdgeGridRouter},
         edge_halo_outline_calculator::{EdgeHaloOutlineCalculator, EdgeHaloOutlineRails},
         edge_model::{
             EdgeAnimationParams, EdgeContactPointOffsets, EdgeHaloWindow, EdgePathInfo, EdgeType,
@@ -33,10 +34,10 @@ use crate::{
             PathMidpoint,
         },
         edge_path_builder_pass_1::{EdgeFaceOffset, SpacerCoordinates},
-        ortho_protrusion_calculator::{OrthoProtrusionCalculator, OrthoProtrusionOutcome},
+        ortho_protrusion_calculator::OrthoProtrusionCalculator,
         ArrowHeadBuilder, EdgeAnimationCalculator, EdgePathBuilderPass1, EdgePathBuilderPass2,
-        EdgePathLocusCalculator, SpacerCoordinatesResolver, StringCharReplacer,
-        SvgNodeInfoByNodeId,
+        EdgePathBuilderPass2Ortho, EdgePathLocusCalculator, SpacerCoordinatesResolver,
+        StringCharReplacer, SvgNodeInfoByNodeId,
     },
     AbsoluteCoordinates, EdgeFaceAssigner, EdgeHaloIdGenerator, EdgeHaloOutlineIdGenerator,
     EdgeIdGenerator, TaffyNodeAbsoluteCoordinatesCalculator,
@@ -84,6 +85,7 @@ impl SvgEdgeInfosBuilder {
         edge_spacer_taffy_nodes: &EdgeIdToEdgeSpacerTaffyNodes<'id>,
         edge_label_taffy_nodes: &EdgeIdToEdgeLabelTaffyNodeIds<'id>,
         edge_description_taffy_nodes: &EdgeIdToEdgeDescriptionTaffyNodes<'id>,
+        edge_grid_router_taffy_nodes: &[EdgeGridRouterTaffyNode<'id>],
         tailwind_classes: &mut EntityTailwindClasses<'id>,
         css: &mut Css,
         edge_animation_active: EdgeAnimationActive,
@@ -224,10 +226,7 @@ impl SvgEdgeInfosBuilder {
             })
             .collect();
 
-        let OrthoProtrusionOutcome {
-            protrusion_params: ortho_protrusions_all,
-            rank_gap_entry_diagnostics,
-        } = OrthoProtrusionCalculator::calculate(
+        let mut ortho_protrusions_all = OrthoProtrusionCalculator::calculate(
             rank_dir,
             &all_pass1_groups,
             &from_slot_indices_all,
@@ -244,6 +243,29 @@ impl SvgEdgeInfosBuilder {
             ir_diagram.interaction_edge_halo.stroke_width,
         );
 
+        // === Route orthogonal edges through the edge grids === //
+        let edge_grid_routes = Self::edge_grid_routes_compute(
+            ir_diagram,
+            &all_pass1_groups,
+            &face_offsets_by_node_face,
+            svg_node_info_map,
+            taffy_tree,
+            edge_spacer_taffy_nodes,
+            edge_description_taffy_nodes,
+            edge_grid_router_taffy_nodes,
+        );
+        ortho_protrusions_all
+            .iter_mut()
+            .zip(&edge_grid_routes)
+            .flat_map(|(group_protrusions, group_routes)| {
+                group_protrusions.iter_mut().zip(group_routes)
+            })
+            .filter_map(|(protrusion, route)| route.as_ref().map(|route| (protrusion, route)))
+            .for_each(|(protrusion, route)| {
+                protrusion.from_protrusion = route.from_protrusion;
+                protrusion.to_protrusion = route.to_protrusion;
+            });
+
         // Assemble the per-edge routing diagnostics while the pass-1 groups,
         // slot indices, offsets, and protrusion results are all still
         // available (the pass-2 loop below consumes `all_pass1_groups`).
@@ -253,7 +275,7 @@ impl SvgEdgeInfosBuilder {
             &to_slot_indices_all,
             &face_offsets_by_node_face,
             &ortho_protrusions_all,
-            rank_gap_entry_diagnostics,
+            &edge_grid_routes,
             edge_route_reversals,
         );
 
@@ -307,6 +329,7 @@ impl SvgEdgeInfosBuilder {
                 edge_description_taffy_nodes,
                 visible_segments_length,
                 ortho_protrusions,
+                &edge_grid_routes[group_index],
                 ir_diagram.interaction_edge_halo.stroke_width,
                 edge_route_reversals,
             );
@@ -513,15 +536,14 @@ impl SvgEdgeInfosBuilder {
     /// parameters.
     ///
     /// One [`EdgeRoutingDiagnostic`] is produced per edge, in edge-group
-    /// then edge order (parallel to `all_pass1_groups`). The rank-gap
-    /// entries are taken as-is from the protrusion calculator's snapshot.
+    /// then edge order (parallel to `all_pass1_groups`).
     fn edge_routing_diagnostics_build<'id>(
         all_pass1_groups: &[EdgeGroupPass1<'_, 'id>],
         from_slot_indices_all: &[Vec<Option<usize>>],
         to_slot_indices_all: &[Vec<Option<usize>>],
         face_offsets_by_node_face: &NodeIdAndFaceToContactPointOffsets<'id>,
         ortho_protrusions_all: &[Vec<OrthoProtrusionParams>],
-        rank_gap_entries: Vec<RankGapEntryDiagnostic<'id>>,
+        edge_grid_routes: &[Vec<Option<EdgeGridRoute>>],
         edge_route_reversals: &EdgeRouteReversals<'id>,
     ) -> EdgeRoutingDiagnostics<'id> {
         let face_offset_resolve =
@@ -600,7 +622,35 @@ impl SvgEdgeInfosBuilder {
             })
             .collect();
 
-        EdgeRoutingDiagnostics::new(edge_entries, rank_gap_entries)
+        let edge_grid_rows = Self::edge_grid_row_diagnostics(all_pass1_groups, edge_grid_routes);
+
+        EdgeRoutingDiagnostics::new(edge_entries, edge_grid_rows)
+    }
+
+    /// Returns the rows that edges turn on, in router then row order.
+    fn edge_grid_row_diagnostics<'id>(
+        all_pass1_groups: &[EdgeGroupPass1<'_, 'id>],
+        edge_grid_routes: &[Vec<Option<EdgeGridRoute>>],
+    ) -> Vec<EdgeGridRowDiagnostic<'id>> {
+        let mut edge_grid_rows = all_pass1_groups
+            .iter()
+            .zip(edge_grid_routes)
+            .flat_map(|(group, group_routes)| group.pass1_infos.iter().zip(group_routes))
+            .filter_map(|(pass1_info, route)| route.as_ref().map(|route| (pass1_info, route)))
+            .flat_map(|(pass1_info, route)| {
+                route.rows.iter().map(|row| EdgeGridRowDiagnostic {
+                    router_index: row.router_index,
+                    row_index: row.row_index,
+                    edge_id: pass1_info.edge_id.clone(),
+                    row_coordinate: row.row_coordinate,
+                    column_from: row.column_from,
+                    column_to: row.column_to,
+                })
+            })
+            .collect::<Vec<_>>();
+        edge_grid_rows.sort_by_key(|row| (row.router_index, row.row_index));
+
+        edge_grid_rows
     }
 
     /// **Pass 1** for a single edge group: determines edge types, builds
@@ -1577,6 +1627,178 @@ impl SvgEdgeInfosBuilder {
         }
     }
 
+    /// Returns the face offsets of an edge's `from` and `to` contacts.
+    fn edge_face_offset<'id>(
+        pass1_info: &EdgePass1Info<'_, 'id>,
+        from_slot_index: Option<usize>,
+        to_slot_index: Option<usize>,
+        face_offsets_by_node_face: &NodeIdAndFaceToContactPointOffsets<'id>,
+    ) -> EdgeFaceOffset {
+        let offset = |node_id: &NodeId<'id>, face: Option<NodeFace>, slot_index: Option<usize>| {
+            let node_id_and_face = NodeIdAndFace {
+                node_id: node_id.clone(),
+                face: face?,
+            };
+            let contact_point_offsets = face_offsets_by_node_face.get(&node_id_and_face)?;
+            contact_point_offsets.get(slot_index?)
+        };
+        let from_offset =
+            offset(&pass1_info.edge.from, pass1_info.from_face, from_slot_index).unwrap_or(0.0);
+        let to_offset =
+            offset(&pass1_info.edge.to, pass1_info.to_face, to_slot_index).unwrap_or(0.0);
+
+        EdgeFaceOffset {
+            from_offset,
+            to_offset,
+        }
+    }
+
+    /// Returns the edge grid route of every orthogonal edge, parallel to
+    /// `all_pass1_groups` and each group's `pass1_infos`.
+    #[allow(clippy::too_many_arguments)]
+    fn edge_grid_routes_compute<'id>(
+        ir_diagram: &IrDiagram<'id>,
+        all_pass1_groups: &[EdgeGroupPass1<'_, 'id>],
+        face_offsets_by_node_face: &NodeIdAndFaceToContactPointOffsets<'id>,
+        svg_node_info_map: &SvgNodeInfoByNodeId<'_, 'id>,
+        taffy_tree: &TaffyTree<TaffyNodeCtx>,
+        edge_spacer_taffy_nodes: &EdgeIdToEdgeSpacerTaffyNodes<'id>,
+        edge_description_taffy_nodes: &EdgeIdToEdgeDescriptionTaffyNodes<'id>,
+        edge_grid_router_taffy_nodes: &[EdgeGridRouterTaffyNode<'id>],
+    ) -> Vec<Vec<Option<EdgeGridRoute>>> {
+        let render_options = &ir_diagram.render_options;
+        let rank_dir = render_options.rank_dir;
+
+        // Edges that may be routed, with their position in `all_pass1_groups`.
+        let (edge_positions, edge_grid_edges): (Vec<(usize, usize)>, Vec<EdgeGridEdge<'id>>) =
+            all_pass1_groups
+                .iter()
+                .enumerate()
+                .flat_map(|(group_index, group)| {
+                    group.pass1_infos.iter().enumerate().filter_map(
+                        move |(edge_index, pass1_info)| {
+                            let edge_curvature = if pass1_info.is_interaction {
+                                render_options.interaction_edge_curvature
+                            } else {
+                                render_options.dependency_edge_curvature
+                            };
+                            if edge_curvature != EdgeCurvature::Orthogonal {
+                                return None;
+                            }
+                            let (from_face, to_face) =
+                                pass1_info.from_face.zip(pass1_info.to_face)?;
+                            let from_info = *svg_node_info_map.get(&pass1_info.edge.from)?;
+                            let to_info = *svg_node_info_map.get(&pass1_info.edge.to)?;
+
+                            let face_offset = Self::edge_face_offset(
+                                pass1_info,
+                                group.from_slot_indices[edge_index],
+                                group.to_slot_indices[edge_index],
+                                face_offsets_by_node_face,
+                            );
+                            let from_straighten_range = Self::contact_straighten_range(
+                                from_info,
+                                from_face,
+                                face_offset.from_offset,
+                                face_offsets_by_node_face,
+                            );
+                            let to_straighten_range = Self::contact_straighten_range(
+                                to_info,
+                                to_face,
+                                face_offset.to_offset,
+                                face_offsets_by_node_face,
+                            );
+                            let (start, end) = EdgePathBuilderPass2::contact_points(
+                                from_info,
+                                to_info,
+                                from_face,
+                                to_face,
+                                face_offset,
+                            );
+                            let description_halo_stroke_width = if pass1_info.is_interaction {
+                                ir_diagram.interaction_edge_halo.stroke_width
+                            } else {
+                                0.0
+                            };
+                            let spacers = SpacerCoordinatesResolver::resolve(
+                                rank_dir,
+                                &pass1_info.edge_id,
+                                taffy_tree,
+                                edge_spacer_taffy_nodes,
+                                edge_description_taffy_nodes,
+                                description_halo_stroke_width,
+                            );
+                            let spacers = EdgePathBuilderPass1::spacers_turn_minimize(
+                                start.0, start.1, end.0, end.1, from_face, to_face, &spacers,
+                            );
+
+                            let edge_grid_edge = EdgeGridEdge {
+                                edge_id: pass1_info.edge_id.clone(),
+                                from_face,
+                                to_face,
+                                start,
+                                end,
+                                spacers,
+                                from_straighten_range,
+                                to_straighten_range,
+                            };
+                            Some(((group_index, edge_index), edge_grid_edge))
+                        },
+                    )
+                })
+                .unzip();
+
+        let edge_grid_size = render_options.edge_grid_size_effective();
+        let edge_grid_routes = EdgeGridRouter::route(
+            rank_dir,
+            edge_grid_size,
+            &edge_grid_edges,
+            edge_grid_router_taffy_nodes,
+            taffy_tree,
+        );
+
+        let mut routes_by_group = all_pass1_groups
+            .iter()
+            .map(|group| vec![None; group.pass1_infos.len()])
+            .collect::<Vec<_>>();
+        edge_positions.into_iter().zip(edge_grid_routes).for_each(
+            |((group_index, edge_index), edge_grid_route)| {
+                routes_by_group[group_index][edge_index] = edge_grid_route;
+            },
+        );
+
+        routes_by_group
+    }
+
+    /// Returns the range of cross axis coordinates that a contact may move
+    /// within, when the contact is at the center of a rectangular face and is
+    /// the only contact on the face.
+    fn contact_straighten_range<'id>(
+        node_info: &SvgNodeInfo<'id>,
+        face: NodeFace,
+        face_offset: f32,
+        face_offsets_by_node_face: &NodeIdAndFaceToContactPointOffsets<'id>,
+    ) -> Option<(f32, f32)> {
+        let node_id_and_face = NodeIdAndFace {
+            node_id: node_info.node_id.clone(),
+            face,
+        };
+        let contact_count = face_offsets_by_node_face
+            .get(&node_id_and_face)
+            .map_or(0, EdgeContactPointOffsets::contact_count);
+        if contact_count > 1 || face_offset.abs() > 1e-3 || node_info.circle.is_some() {
+            return None;
+        }
+
+        let (face_start, face_length) = match face {
+            NodeFace::Top | NodeFace::Bottom => (node_info.x, node_info.width),
+            NodeFace::Left | NodeFace::Right => (node_info.y, node_info.height_collapsed),
+        };
+        let margin = CONTACT_GAP_MIN_PX.min(face_length / 2.0);
+
+        Some((face_start + margin, face_start + face_length - margin))
+    }
+
     /// **Pass 2** for a single edge group: rebuilds every path using the
     /// globally computed face offsets.
     #[allow(clippy::too_many_arguments)]
@@ -1593,6 +1815,7 @@ impl SvgEdgeInfosBuilder {
         edge_description_taffy_nodes: &EdgeIdToEdgeDescriptionTaffyNodes<'id>,
         visible_segments_length: f64,
         ortho_protrusions: &[OrthoProtrusionParams],
+        edge_grid_routes: &[Option<EdgeGridRoute>],
         interaction_edge_halo_stroke_width: f32,
         edge_route_reversals: &EdgeRouteReversals<'id>,
     ) -> Vec<EdgePathInfo<'edge, 'id>> {
@@ -1607,38 +1830,12 @@ impl SvgEdgeInfosBuilder {
                     .get(&pass1_info.edge.to)
                     .expect("to node validated in pass 1");
 
-                let from_offset = pass1_info
-                    .from_face
-                    .and_then(|from_face| {
-                        let slot_index = from_slot_indices[pass1_info_index]?;
-                        let node_id_and_face = NodeIdAndFace {
-                            node_id: pass1_info.edge.from.clone(),
-                            face: from_face,
-                        };
-                        let contact_point_offsets =
-                            face_offsets_by_node_face.get(&node_id_and_face)?;
-                        contact_point_offsets.get(slot_index)
-                    })
-                    .unwrap_or(0.0);
-
-                let to_offset = pass1_info
-                    .to_face
-                    .and_then(|to_face| {
-                        let slot_index = to_slot_indices[pass1_info_index]?;
-                        let node_id_and_face = NodeIdAndFace {
-                            node_id: pass1_info.edge.to.clone(),
-                            face: to_face,
-                        };
-                        let contact_point_offsets =
-                            face_offsets_by_node_face.get(&node_id_and_face)?;
-                        contact_point_offsets.get(slot_index)
-                    })
-                    .unwrap_or(0.0);
-
-                let face_offset = EdgeFaceOffset {
-                    from_offset,
-                    to_offset,
-                };
+                let face_offset = Self::edge_face_offset(
+                    pass1_info,
+                    from_slot_indices[pass1_info_index],
+                    to_slot_indices[pass1_info_index],
+                    face_offsets_by_node_face,
+                );
 
                 // Dependency edges have no interaction edge halo, so their
                 // description contact needs no halo-clearance pullback (see
@@ -1681,20 +1878,29 @@ impl SvgEdgeInfosBuilder {
                     .get(pass1_info_index)
                     .unwrap_or(&ortho_protrusion_default);
 
-                let path = EdgePathBuilderPass2::build(
-                    edge_curvature,
-                    rank_dir,
-                    from_info,
-                    to_info,
-                    pass1_info.edge_type,
-                    face_offset,
-                    &spacer_coordinates,
-                    ortho_protrusion,
-                    // Pass the faces computed in pass 1 (which uses cycle-aware
-                    // face selection) so that pass 2 uses the same faces.
-                    pass1_info.from_face.zip(pass1_info.to_face),
-                    description_contact,
-                );
+                let edge_grid_route = edge_grid_routes
+                    .get(pass1_info_index)
+                    .and_then(Option::as_ref);
+                let path = match edge_grid_route {
+                    Some(edge_grid_route) => {
+                        EdgePathBuilderPass2Ortho::build_routed_path(&edge_grid_route.points)
+                    }
+                    None => EdgePathBuilderPass2::build(
+                        edge_curvature,
+                        rank_dir,
+                        from_info,
+                        to_info,
+                        pass1_info.edge_type,
+                        face_offset,
+                        &spacer_coordinates,
+                        ortho_protrusion,
+                        // Pass the faces computed in pass 1 (which uses
+                        // cycle-aware face selection) so that pass 2 uses the
+                        // same faces.
+                        pass1_info.from_face.zip(pass1_info.to_face),
+                        description_contact,
+                    ),
+                };
 
                 // Route-reversed edges are stored mirrored (`from`/`to`
                 // swapped by `EdgeRouteNormalizer`), so the path above runs

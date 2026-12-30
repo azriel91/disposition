@@ -5,15 +5,11 @@ use crate::SpacerProtrusionParams;
 /// Protrusion lengths for the from-node and to-node endpoints of an
 /// orthogonal edge path, plus per-spacer protrusion depths.
 ///
-/// A protrusion is a short stub that exits the node face perpendicular
-/// to the face line before the main orthogonal routing begins. This
-/// separates parallel edges that share the same node face.
+/// A protrusion is the stretch of an edge path that leaves a node face,
+/// perpendicular to the face, before the path first turns.
 ///
-/// Spacer protrusions serve the same purpose at intermediate spacer
-/// boundaries: they extend the path past the spacer so that the
-/// routing leg between spacers does not run along a node face, and
-/// multiple edges crossing the same inter-rank gap use distinct
-/// depths.
+/// For edges routed through an edge grid, the protrusion ends on the row that
+/// the edge turns on, and is `0.0` for a straight edge.
 ///
 /// # Example values
 ///
@@ -27,10 +23,8 @@ use crate::SpacerProtrusionParams;
 /// }
 /// ```
 ///
-/// An edge whose from-node is close to the face midpoint gets a longer
-/// `from_protrusion`; an edge further from the midpoint gets a shorter
-/// one. Each spacer's entry and exit protrusions are computed
-/// independently based on the edges sharing that specific rank gap.
+/// Edges that share a rank gap turn on separate rows, so their protrusions
+/// differ.
 #[cfg_attr(
     all(feature = "schemars", not(feature = "test")),
     derive(schemars::JsonSchema)

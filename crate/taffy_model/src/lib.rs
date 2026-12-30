@@ -21,6 +21,7 @@ pub use crate::{
     dimension_and_lod::DimensionAndLod,
     edge_description_ctx::EdgeDescriptionCtx,
     edge_description_taffy_nodes::EdgeDescriptionTaffyNodes,
+    edge_grid_router_taffy_node::EdgeGridRouterTaffyNode,
     edge_id_to_edge_description_taffy_nodes::EdgeIdToEdgeDescriptionTaffyNodes,
     edge_id_to_edge_label_taffy_node_ids::EdgeIdToEdgeLabelTaffyNodeIds,
     edge_id_to_edge_spacer_taffy_nodes::EdgeIdToEdgeSpacerTaffyNodes,
@@ -61,6 +62,7 @@ mod dimension;
 mod dimension_and_lod;
 mod edge_description_ctx;
 mod edge_description_taffy_nodes;
+mod edge_grid_router_taffy_node;
 mod edge_id_to_edge_description_taffy_nodes;
 mod edge_id_to_edge_label_taffy_node_ids;
 mod edge_id_to_edge_spacer_taffy_nodes;

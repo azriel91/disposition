@@ -18,6 +18,7 @@ pub(crate) use self::edge_spacer_builder::LcaDepthCalculator;
 
 use self::{
     edge_description_builder::{EdgeDescriptionBuildResult, EdgeDescriptionBuilder},
+    edge_grid_router_builder::{EdgeGridLevel, EdgeGridRouterBuilder},
     edge_label_builder::EdgeLabelBuilder,
     edge_spacer_builder::EdgeSpacerBuilder,
     highlighted_spans_computer::HighlightedSpansComputer,
@@ -31,6 +32,7 @@ use self::{
 };
 
 mod edge_description_builder;
+mod edge_grid_router_builder;
 mod edge_label_builder;
 mod edge_spacer_builder;
 mod highlighted_spans_computer;
@@ -185,6 +187,7 @@ impl IrToTaffyBuilder<'_> {
             process_step_graphs,
             node_nesting_infos,
             node_face_edges,
+            edge_face_assignments,
             edge_groups,
             edge_labels,
             edge_id_to_endpoint_node_ids: &edge_id_to_endpoint_node_ids,
@@ -195,6 +198,8 @@ impl IrToTaffyBuilder<'_> {
             node_md_texts: &node_md_texts,
             interaction_edge_halo_stroke_width: interaction_edge_halo.stroke_width,
         };
+
+        let mut edge_grid_router_taffy_nodes = Vec::new();
 
         let FirstLevelNodesBuilt {
             entity_type_to_rank_nodes: node_rank_to_nodes_by_entity_type,
@@ -208,6 +213,7 @@ impl IrToTaffyBuilder<'_> {
                 node_id_to_envelope_taffy_node: &mut node_id_to_envelope_taffy_node,
                 edge_label_leaf_builts: &mut edge_label_leaf_builts,
                 md_node_taffy_ids: &mut md_node_taffy_ids,
+                edge_grid_router_taffy_nodes: &mut edge_grid_router_taffy_nodes,
             };
             TaffyDiagramNodeBuilder::build_first_level_nodes(ctx, &mut state, processes_included)
         };
@@ -300,7 +306,7 @@ impl IrToTaffyBuilder<'_> {
 
         let EdgeDescriptionBuildResult {
             edge_description_taffy_nodes: thing_edge_desc_taffy_nodes,
-            position_to_container_ids: thing_position_to_container_ids,
+            position_to_container_ids: mut thing_position_to_container_ids,
             same_rank_position_to_container_ids: thing_same_rank_position_to_container_ids,
         } = EdgeDescriptionBuilder::build(
             ctx,
@@ -312,7 +318,7 @@ impl IrToTaffyBuilder<'_> {
         );
         let EdgeDescriptionBuildResult {
             edge_description_taffy_nodes: tag_edge_desc_taffy_nodes,
-            position_to_container_ids: tag_position_to_container_ids,
+            position_to_container_ids: mut tag_position_to_container_ids,
             same_rank_position_to_container_ids: tag_same_rank_position_to_container_ids,
         } = EdgeDescriptionBuilder::build(
             ctx,
@@ -324,7 +330,7 @@ impl IrToTaffyBuilder<'_> {
         );
         let EdgeDescriptionBuildResult {
             edge_description_taffy_nodes: process_edge_desc_taffy_nodes,
-            position_to_container_ids: process_position_to_container_ids,
+            position_to_container_ids: mut process_position_to_container_ids,
             same_rank_position_to_container_ids: process_same_rank_position_to_container_ids,
         } = EdgeDescriptionBuilder::build(
             ctx,
@@ -377,6 +383,76 @@ impl IrToTaffyBuilder<'_> {
             }
         }
 
+        // === Insert edge grid routers between the top level ranks === //
+        //
+        // Must run after the edge_description_containers are positioned, so
+        // that each router follows the description box in its gap.
+        {
+            let mut state = TaffyBuildState {
+                taffy_tree: &mut taffy_tree,
+                node_id_to_taffy: &mut node_id_to_taffy,
+                taffy_id_to_node: &mut taffy_id_to_node,
+                taffy_id_to_kind: &mut taffy_id_to_kind,
+                node_id_to_envelope_taffy_node: &mut node_id_to_envelope_taffy_node,
+                edge_label_leaf_builts: &mut edge_label_leaf_builts,
+                md_node_taffy_ids: &mut md_node_taffy_ids,
+                edge_grid_router_taffy_nodes: &mut edge_grid_router_taffy_nodes,
+            };
+            [
+                (
+                    NodeInbuilt::ThingsContainer,
+                    &EntityType::ThingDefault,
+                    &thing_rank_to_taffy_ids,
+                    &thing_rank_container_style,
+                    &mut thing_position_to_container_ids,
+                ),
+                (
+                    NodeInbuilt::TagsContainer,
+                    &EntityType::TagDefault,
+                    &tag_rank_to_taffy_ids,
+                    &tag_rank_container_style,
+                    &mut tag_position_to_container_ids,
+                ),
+                (
+                    NodeInbuilt::ProcessesContainer,
+                    &EntityType::ProcessDefault,
+                    &process_rank_to_taffy_ids,
+                    &process_rank_container_style,
+                    &mut process_position_to_container_ids,
+                ),
+            ]
+            .into_iter()
+            .for_each(
+                |(
+                    node_inbuilt,
+                    entity_type,
+                    rank_to_taffy_ids,
+                    rank_container_style,
+                    position_to_container_ids,
+                )| {
+                    let ranks = rank_to_taffy_ids.keys().copied().collect::<Vec<_>>();
+                    let edge_grid_level = EdgeGridLevel::Inbuilt {
+                        node_inbuilt,
+                        entity_type,
+                    };
+                    EdgeGridRouterBuilder::build(
+                        ctx,
+                        &mut state,
+                        edge_grid_level,
+                        &ranks,
+                        rank_container_style.flex_direction,
+                        position_to_container_ids,
+                    );
+                },
+            );
+        }
+
+        let rank_flex_directions = [
+            thing_rank_container_style.flex_direction,
+            tag_rank_container_style.flex_direction,
+            process_rank_container_style.flex_direction,
+        ];
+
         // Create rank sub-containers for top-level nodes, mirroring the
         // rank-based child container logic used inside
         // `TaffyDiagramNodeBuilder::build_node_with_child_hierarchy`.
@@ -411,6 +487,27 @@ impl IrToTaffyBuilder<'_> {
                 NodeInbuilt::ProcessesContainer,
                 &mut taffy_id_to_kind,
             );
+
+        [
+            (NodeInbuilt::ThingsContainer, &thing_rank_container_ids),
+            (NodeInbuilt::TagsContainer, &tag_rank_container_ids),
+            (NodeInbuilt::ProcessesContainer, &process_rank_container_ids),
+        ]
+        .into_iter()
+        .zip(rank_flex_directions)
+        .for_each(
+            |((node_inbuilt, rank_container_ids), rank_flex_direction)| {
+                let layout_id = node_inbuilt.id();
+                EdgeGridRouterBuilder::gaps_overlap(
+                    &mut taffy_tree,
+                    node_layouts,
+                    &layout_id,
+                    rank_flex_direction,
+                    rank_container_ids,
+                    &mut edge_grid_router_taffy_nodes,
+                );
+            },
+        );
 
         let node_inbuilt_to_taffy = TaffyContainerBuilder::build(
             &mut taffy_tree,
@@ -537,6 +634,7 @@ impl IrToTaffyBuilder<'_> {
             md_node_taffy_ids,
             entity_image_spans,
             edge_description_image_spans,
+            edge_grid_router_taffy_nodes,
         })
     }
 }

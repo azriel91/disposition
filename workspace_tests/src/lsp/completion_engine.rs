@@ -35,6 +35,7 @@ fn nested_render_options_keys() {
     assert_eq!(
         vec![
             "dependency_edge_curvature".to_string(),
+            "edge_grid_size".to_string(),
             "interaction_edge_animation_millis_per_px".to_string(),
             "interaction_edge_curvature".to_string(),
             "interaction_edge_halo".to_string(),

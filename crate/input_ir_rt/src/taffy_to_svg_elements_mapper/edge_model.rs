@@ -93,6 +93,11 @@ pub(super) struct EdgeContactPointOffsets {
 }
 
 impl EdgeContactPointOffsets {
+    /// Returns the number of contacts on the face.
+    pub(super) fn contact_count(&self) -> usize {
+        self.offsets.len()
+    }
+
     /// Creates a new `EdgeContactPointOffsets` from a vector of pixel
     /// offsets.
     pub(super) fn new(offsets: Vec<f32>) -> Self {

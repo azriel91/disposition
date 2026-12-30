@@ -6,7 +6,7 @@ use disposition::{
         edge::{ARC_RADIUS, MAX_GAP_FRACTION, MIN_PROTRUSION_PX, TO_PROTRUSION_MIN_PX},
         id, Id, ProcessRenderCollapse,
     },
-    svg_model::SvgElements,
+    svg_model::{SvgEdgeInfo, SvgElements},
     taffy_model::{taffy::TaffyError, DimensionAndLod, TEXT_LINE_HEIGHT},
 };
 use disposition_input_ir_rt::{
@@ -1323,7 +1323,8 @@ fn test_0044_edges_route_around_described_label_with_distinct_return_jogs() {
         let y_layout = return_jog_y(&layout_contacts.path_d);
         let y_ranks = return_jog_y(&ranks_slots.path_d);
         let y_labels = return_jog_y(&labels_offsets.path_d);
-        const JOG_SEPARATION_MIN_PX: f32 = 7.0;
+        // Default `RenderOptions::edge_grid_size`.
+        const JOG_SEPARATION_MIN_PX: f32 = 5.0;
         assert!(
             y_layout + JOG_SEPARATION_MIN_PX <= y_ranks
                 && y_ranks + JOG_SEPARATION_MIN_PX <= y_labels,
@@ -2140,6 +2141,26 @@ fn test_cycle_edges_2_nodes_no_overlap_with_nodes() {
     }
 }
 
+/// Asserts that the two protrusions of a `TopToBottom` edge end on the same
+/// row, so they differ only by the difference in the contact heights.
+fn assert_u_turn_on_one_row(edge: &SvgEdgeInfo<'_>) {
+    let points = parse_path_endpoints(&edge.path_d);
+    let (Some(point_from), Some(point_to)) = (points.first(), points.last()) else {
+        panic!("Edge {:?} should have a path", edge.edge_id);
+    };
+    let height_difference = (point_from.1 - point_to.1).abs();
+    let params = &edge.ortho_protrusion_params;
+    let protrusion_difference = (params.from_protrusion - params.to_protrusion).abs();
+    assert!(
+        (height_difference - protrusion_difference).abs() < 0.5,
+        "Edge {:?} from_protrusion {:.2} and to_protrusion {:.2} should end on one row: {}",
+        edge.edge_id,
+        params.from_protrusion,
+        params.to_protrusion,
+        edge.path_d,
+    );
+}
+
 /// For the 3-node symmetric edge diagram, non-adjacent same-rank edges must
 /// have a non-zero protrusion.
 ///
@@ -2187,23 +2208,21 @@ fn test_cycle_edges_3_nodes_protrusion_non_zero() {
 /// For the 3-node symmetric edge diagram, no edge path coordinate must fall
 /// strictly inside any node bounding box.
 ///
-/// For the 3-node symmetric edge diagram, each edge's `from_protrusion` must
-/// equal its `to_protrusion` (symmetric U-shaped arc), and edges that route in
-/// the same direction (same face) must have distinct protrusion depths so their
-/// routing segments do not overlap.
+/// For the 3-node symmetric edge diagram, each edge must turn on one row
+/// (U-shaped arc), and edges must not all have the same protrusion depth.
 #[test]
 fn test_cycle_edges_3_nodes_symmetric_and_distinct_protrusions() {
     for svg_elements in build_svg_elements_from_symmetric_3_nodes() {
-        // Verify from == to for every edge.
+        // Verify both ends of every U shaped edge turn on the same row.
+        //
+        // Edges between adjacent siblings contact their side faces, and do not
+        // protrude.
         for edge in &svg_elements.svg_edge_infos {
-            assert_eq!(
-                edge.ortho_protrusion_params.from_protrusion,
-                edge.ortho_protrusion_params.to_protrusion,
-                "Edge {:?} from_protrusion {:.2} != to_protrusion {:.2}",
-                edge.edge_id,
-                edge.ortho_protrusion_params.from_protrusion,
-                edge.ortho_protrusion_params.to_protrusion,
-            );
+            let params = &edge.ortho_protrusion_params;
+            if params.from_protrusion == 0.0 && params.to_protrusion == 0.0 {
+                continue;
+            }
+            assert_u_turn_on_one_row(edge);
         }
 
         // Verify that not all cycle edges have the same protrusion depth.
@@ -3809,6 +3828,15 @@ fn test_to_protrusion_clears_arrow_head() {
                 .unwrap_or_else(|| panic!("Expected edge {from_node_id} -> t_charlie"));
             let to_protrusion = edge_info.ortho_protrusion_params.to_protrusion;
 
+            // A straight edge does not have a bend near the arrow head.
+            if to_protrusion == 0.0 {
+                assert!(
+                    !edge_info.path_d.contains('C'),
+                    "edge {from_node_id} -> t_charlie without a to_protrusion should be straight"
+                );
+                continue;
+            }
+
             // Precondition: the visual rank gap above t_charlie comfortably
             // allows the floor (otherwise this test would assert the capped
             // value instead).
@@ -3837,79 +3865,56 @@ fn test_to_protrusion_clears_arrow_head() {
     }
 }
 
-/// Within a single rank gap, the from-side and to-side protrusion fans share
-/// the `MAX_GAP_FRACTION * gap` band, split proportionally by side count, with
-/// a per-side arrow-head floor. Because the two fans grow from opposite gap
-/// boundaries toward each other, the deepest from-protrusion plus the deepest
-/// to-protrusion must fit within `MAX_GAP_FRACTION * gap`, so their tips never
-/// cross.
+/// Edges that share a rank gap turn on separate rows, so they do not cross or
+/// run over each other, and each bend clears the arrow head.
 ///
 /// Verified on a fan-in: three rank-0 nodes (`t_alice`, `t_bob`, `t_charlie`)
 /// all connecting to one rank-1 node (`t_delta`).
 #[test]
-fn test_fan_in_protrusions_do_not_cross_within_gap() {
+fn test_fan_in_edges_do_not_cross_within_gap() {
     const EPSILON: f32 = 0.1;
+    // Default `RenderOptions::edge_grid_size`.
+    const EDGE_GRID_SIZE: f32 = 5.0;
 
     for svg_elements in build_svg_elements_for_diagram(INPUT_DIAGRAM_0022_EDGES_FAN_IN_3_TO_1) {
-        let node_info = |node_id: &str| {
-            svg_elements
-                .svg_node_infos
-                .iter()
-                .find(|n| n.node_id.as_str() == node_id)
-                .unwrap_or_else(|| panic!("Expected {node_id} in svg_node_infos"))
-        };
-        let delta = node_info("t_delta");
-
-        // The three rank-0 from-nodes share the gap below them; the visual gap
-        // spans from the lowest rank-0 bottom face down to t_delta's top face.
-        let from_ids = ["t_alice", "t_bob", "t_charlie"];
-        let rank0_bottom_max = from_ids
+        let edge_infos = svg_elements
+            .svg_edge_infos
             .iter()
-            .map(|id| {
-                let node = node_info(id);
-                node.y + node.height_collapsed
-            })
-            .fold(f32::MIN, f32::max);
-        let visual_gap = delta.y - rank0_bottom_max;
-        assert!(
-            visual_gap > 0.0,
-            "Expected a positive visual gap between rank 0 and t_delta, got {visual_gap:.2}"
-        );
+            .filter(|edge_info| edge_info.to_node_id.as_str() == "t_delta")
+            .collect::<Vec<_>>();
+        assert_eq!(3, edge_infos.len(), "Expected three edges into t_delta");
 
-        // Deepest protrusion on each side of the gap.
-        let mut deepest_from = 0.0f32;
-        let mut deepest_to = 0.0f32;
-        for edge_info in &svg_elements.svg_edge_infos {
-            if !from_ids.contains(&edge_info.from_node_id.as_str())
-                || edge_info.to_node_id.as_str() != "t_delta"
-            {
-                continue;
-            }
-            let params = &edge_info.ortho_protrusion_params;
-            deepest_from = deepest_from.max(params.from_protrusion);
-            deepest_to = deepest_to.max(params.to_protrusion);
-
-            // Every to-endpoint clears the arrow head.
+        for edge_info in &edge_infos {
+            let to_protrusion = edge_info.ortho_protrusion_params.to_protrusion;
+            let is_straight = !edge_info.path_d.contains('C');
             assert!(
-                params.to_protrusion >= TO_PROTRUSION_MIN_PX - EPSILON,
-                "edge {} -> t_delta to_protrusion {:.2} should clear the arrow head \
-                 (>= {TO_PROTRUSION_MIN_PX})",
+                is_straight || to_protrusion >= TO_PROTRUSION_MIN_PX - EPSILON,
+                "edge {} -> t_delta to_protrusion {to_protrusion:.2} should clear the arrow \
+                 head (>= {TO_PROTRUSION_MIN_PX})",
                 edge_info.from_node_id.as_str(),
-                params.to_protrusion,
             );
         }
 
-        // The two fans grow from opposite gap boundaries toward each other, so
-        // their deepest tips together must fit within MAX_GAP_FRACTION of the
-        // gap and never cross.
-        assert!(
-            deepest_from + deepest_to <= visual_gap * MAX_GAP_FRACTION + EPSILON,
-            "deepest from-protrusion {deepest_from:.2} + deepest to-protrusion \
-             {deepest_to:.2} = {:.2} should fit within {MAX_GAP_FRACTION} of the rank \
-             gap {visual_gap:.2} (= {:.2}) so the protrusion tips do not cross",
-            deepest_from + deepest_to,
-            visual_gap * MAX_GAP_FRACTION,
-        );
+        for (index, edge_info_a) in edge_infos.iter().enumerate() {
+            for edge_info_b in &edge_infos[index + 1..] {
+                let points_a = parse_path_endpoints(&edge_info_a.path_d);
+                let points_b = parse_path_endpoints(&edge_info_b.path_d);
+                assert!(
+                    !polylines_cross(&points_a, &points_b),
+                    "Edges {} and {} should not cross",
+                    edge_info_a.edge_id,
+                    edge_info_b.edge_id,
+                );
+                let gap_min = parallel_segment_min_gap(&points_a, &points_b);
+                assert!(
+                    gap_min >= EDGE_GRID_SIZE - EPSILON,
+                    "Edges {} and {} run {gap_min:.2} px apart, expected at least \
+                     {EDGE_GRID_SIZE} px",
+                    edge_info_a.edge_id,
+                    edge_info_b.edge_id,
+                );
+            }
+        }
     }
 }
 
@@ -3963,11 +3968,7 @@ fn test_cycle_and_self_loop_protrusions_clear_arrow_head() {
                  {to_protrusion:.2} should be at least {TO_PROTRUSION_MIN_PX} so the \
                  U-bend clears the arrow head"
             );
-            assert_eq!(
-                edge_info.ortho_protrusion_params.from_protrusion, to_protrusion,
-                "Cycle edge {from_node_id} -> {to_node_id} from/to protrusions should \
-                 be equal (symmetric U)"
-            );
+            assert_u_turn_on_one_row(edge_info);
         }
     }
 }
@@ -4559,8 +4560,8 @@ fn test_0043_cross_container_fan_from_protrusions_separated() {
             ),
         ];
 
-        // Overlapping legs closer than this read as a single line.
-        let min_separation = 6.0_f32;
+        // Default `RenderOptions::edge_grid_size`.
+        let min_separation = 5.0_f32;
         for i in 0..jogs.len() {
             for j in (i + 1)..jogs.len() {
                 let (from_a, to_a, (y_a, lo_a, hi_a)) = jogs[i];
@@ -5945,27 +5946,28 @@ fn test_between_ranks_edge_description_contact_threads_through_box() {
         let d = edge_body_path_d(&svg, "edge_dep_client_server__0");
         let points = path_d_points(&d);
 
-        let near_matches = |x: f32, y: f32| -> Option<usize> {
+        // Index of the path segment that passes through `(x, y)`.
+        let segment_through = |x: f32, y: f32| -> Option<usize> {
             points
-                .iter()
-                .position(|&(px, py)| (px - x).abs() < 1e-2 && (py - y).abs() < 1e-2)
+                .windows(2)
+                .position(|segment| point_segment_distance((x, y), segment[0], segment[1]) < 1e-2)
         };
 
-        let entry_index = near_matches(box_left_x, box_top_y).unwrap_or_else(|| {
+        let entry_index = segment_through(box_left_x, box_top_y).unwrap_or_else(|| {
             panic!(
-                "Expected edge_dep_client_server__0's path to visit the box's \
+                "Expected edge_dep_client_server__0's path to pass the box's \
                  left edge at (x: {box_left_x}, y: {box_top_y}), got points: {points:?}"
             )
         });
-        let exit_index = near_matches(box_right_x, box_top_y).unwrap_or_else(|| {
+        let exit_index = segment_through(box_right_x, box_top_y).unwrap_or_else(|| {
             panic!(
-                "Expected edge_dep_client_server__0's path to visit the box's \
+                "Expected edge_dep_client_server__0's path to pass the box's \
                  right edge at (x: {box_right_x}, y: {box_top_y}), got points: {points:?}"
             )
         });
 
         assert!(
-            entry_index < exit_index,
+            entry_index <= exit_index,
             "Expected edge_dep_client_server__0's path to reach the box's left edge \
              (index {entry_index}) before its right edge (index {exit_index}), \
              threading left-to-right: {points:?}"

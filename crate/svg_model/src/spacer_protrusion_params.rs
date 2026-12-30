@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 /// exit-side protrusion extends the path past the spacer's exit
 /// boundary (away from the spacer, into the gap after it).
 ///
-/// Protrusion depths are assigned by `OrthoProtrusionCalculator` so
-/// that edges sharing the same inter-rank gap use distinct depths.
+/// Edge routing creates one entry per spacer, and leaves both depths at `0.0`
+/// because edges turn on edge grid rows instead of beside spacers.
 ///
 /// # Example values
 ///

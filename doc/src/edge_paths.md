@@ -195,162 +195,71 @@ Offsets are stored in `EdgeContactPointOffsets` (a `Vec<f32>` indexed by slot) a
 - For `Left`/`Right` faces: `y += offset` (shifts the contact point vertically along the face).
 
 
+## Edge Grid Routing
+
+Orthogonal edges cross the gaps between node ranks on the rows of an `EdgeGridRouter`, so each edge turns at a different depth.
+
+Positions are described on two axes:
+
+- The **rank axis**, along which ranks are stacked, e.g. `y` for `TopToBottom`.
+- The **cross axis**, perpendicular to the rank axis, e.g. `x` for `TopToBottom`.
+
+An edge travels along **columns** (cross axis coordinates), and changes column on a **row** (a rank axis coordinate).
+
+### Reserving rows (before layout)
+
+`EdgeGridRouterBuilder` inserts one router leaf into each rank gap that edges cross, with one row per crossing edge. See [Edge Grid Routers](taffy_node_hierarchy.md#edge-grid-routers) for the leaf's position and size.
+
+The builder counts an edge in a gap when the edge is orthogonal, and both of its faces are on the rank axis:
+
+- An edge from rank 1 to rank 4 is counted in all 3 gaps.
+- An edge between two nodes of the same rank is counted in the gap that its face points into, e.g. a self loop.
+- An edge that enters a container is counted in the container's gaps between the outside and the nested node.
+
+Rows are spaced `RenderOptions::edge_grid_size` apart, which defaults to `5.0`.
+
+### Routing (after layout)
+
+[`EdgeGridRouter`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_grid_router.rs) turns each edge into the corner points of its path:
+
+1. The columns are the `from` contact, each spacer, and the `to` contact.
+2. A contact that is the only contact on its face moves onto the neighbouring column, so the edge is straight.
+3. Each stretch between two columns picks one of the edge's routers to turn in.
+4. [`EdgeGridColumns::separate`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_grid_router/edge_grid_columns.rs) moves apart columns that would be drawn over each other.
+5. [`EdgeGridRowOrder`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_grid_router/edge_grid_row_order.rs) orders the rows of each router to reduce crossings.
+
+The cost of placing one span above another is the number of columns that cross the two spans, plus a large penalty for each pair of columns that would overlap.
+
+`EdgePathBuilderPass2Ortho::build_routed_path` draws the corner points, and rounds each corner with an arc of up to `ARC_RADIUS`.
+
+The `edge-routing` CLI data kind lists every row that an edge turns on, in `edge_grid_rows`.
+
 ## Protrusion Calculation
 
-Protrusion calculation is implemented in [`ortho_protrusion_calculator.rs`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/ortho_protrusion_calculator.rs). The output is an `OrthoProtrusionParams` per edge (defined in [`edge_path_builder_pass_2_ortho.rs`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_path_builder_pass_2/edge_path_builder_pass_2_ortho.rs)), containing a `from_protrusion`, a `to_protrusion`, and a `Vec<SpacerProtrusionParams>` with per-spacer `entry_protrusion` and `exit_protrusion` values.
+A protrusion is the stretch of an edge path that leaves a node face before the path first turns, stored in `OrthoProtrusionParams`.
 
+For edges routed through an edge grid, `from_protrusion` and `to_protrusion` are measured from the contacts to the first and last rows, and are `0.0` for a straight edge.
 
-### Why protrusions exist
+[`OrthoProtrusionCalculator`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/ortho_protrusion_calculator.rs) determines the protrusions of the other orthogonal edges:
 
-16. When multiple orthogonal edge paths share the same node face or cross the same inter-rank gap, their horizontal/vertical routing segments can overlap visually. A protrusion is a short perpendicular stub drawn where the path exits or enters a node face (or spacer boundary), pushing the main routing segment away from the face. By assigning different protrusion depths to different edges, each edge's routing segment runs at a distinct distance from the node face, preventing overlap.
+- Cycle edges and self loops on faces across the rank axis, e.g. `Left` / `Right` for `TopToBottom`.
+- Same rank edges, e.g. between a nested node and a sibling of its container.
+- Edges between entity types, which do not share a rank gap.
 
+The calculator applies these steps:
 
-### Concepts
+1. Same rank edges that pass through spacers protrude far enough to clear the arrow head (`same_rank_edge_protrusions_write`).
+2. Endpoints inside containers protrude far enough to clear the sibling nodes of their divergent ancestor, staggered `MIN_PROTRUSION_PX` apart (`protrusions_adjust_for_divergent_siblings`).
+3. A symmetric pair of edges whose bends cross is nested (`protrusions_nest_symmetric_pair_bends`).
+4. Cycle edges get one depth for both ends, stacked from `TO_PROTRUSION_MIN_PX` (`protrusions_assign_cycle_edges`).
 
-17. **Rank gap**: the space between two adjacent ranks (e.g. between rank 1 and rank 2). Every edge endpoint that exits or enters a node face protrudes into a rank gap. Every spacer entry/exit boundary also protrudes into a rank gap.
-18. **Rank gap key**: a `(rank_low, rank_high)` pair identifying a specific rank gap. All endpoints (from-node, to-node, spacer entry, spacer exit) that protrude into the same gap are grouped together by this key. Implemented as the `RankGapKey` struct.
-19. **Gap side**: each endpoint in a rank gap protrudes from either the `Low` side (the `rank_low` boundary) or the `High` side (the `rank_high` boundary). For example, a from-node at rank 0 connecting to rank 3 protrudes from the `Low` side of gap (0, 1), while the to-node protrudes from the `High` side of gap (2, 3).
-20. **Rank gap entry**: a `RankGapEntry` record representing one endpoint in one rank gap. It stores: the edge's group/index, which endpoint kind it is (`FromEndpoint`, `ToEndpoint`, `SpacerEntry`, `SpacerExit`), which gap side, the cross-axis coordinate (perpendicular to the rank direction), the **`jog_far_cross_axis`** (the cross-axis coordinate of the next contact along the path -- the other end of this endpoint's lateral "jog" leg), the face offset (slot offset from face midpoint), and the pixel distance of the rank gap. The `[cross_axis_coord, jog_far_cross_axis]` span lets `jogs_separate` (see Step 3) re-space only the lateral legs that actually overlap.
-21. **Crossing edge**: an edge that has entries on **both** sides of the same rank gap (e.g. a from-endpoint on the `Low` side and a spacer entry on the `High` side of the same gap). Crossing edges need special treatment to avoid their routing midpoints coinciding.
-22. **Cross-axis coordinate**: the coordinate perpendicular to the rank direction. For `Top`/`Bottom` faces (vertical rank flow) this is the X coordinate; for `Left`/`Right` faces (horizontal rank flow) this is the Y coordinate. Used to sort endpoints spatially within a gap.
-23. **Node category**: a coarse grouping of node entity types used to keep protrusion and rank-gap calculations independent across unrelated node groups. The categories are:
-    - `Thing` -- `ThingDefault` nodes.
-    - `Tag` -- `TagDefault` nodes.
-    - `Process` -- `ProcessDefault` and `ProcessStepDefault` nodes.
-    - `Other` -- nodes with no recognised entity type.
-
-    When computing rank-gap boundaries (for cycle edges) or divergent-sibling extents (for all edges), only nodes within the **same category** as the edge's from-node are considered. This prevents thing-node edges from being routed around process nodes, and tag-node edges from being routed around thing nodes, even when those unrelated nodes share the same rank in the layout. Implemented by `OrthoProtrusionCalculator::node_category` and applied in `cycle_edge_collect_rank_gap_entries` and `min_protrusion_divergent_sibling_extent`.
-
-
-### Algorithm overview (`fn calculate`)
-
-The algorithm in `OrthoProtrusionCalculator::calculate` has four steps:
-
-23. **Step 1: Resolve spacer coordinates and initialize output.**
-
-    Spacer coordinates are resolved once per edge (via `spacer_coordinates_resolve`). The output `Vec<Vec<OrthoProtrusionParams>>` is initialized with all protrusions set to `0.0` and `spacer_protrusions` sized to match the resolved spacer count.
-
-24. **Step 2: Collect rank gap entries.**
-
-    For each edge across all groups:
-
-    - **Direct-curvature edges are skipped entirely.** Edges whose effective curvature `is_direct()` (e.g. interaction edges drawn as `DirectCurved`) bypass spacers and protrusions -- pass 2 ignores their `OrthoProtrusionParams`. They are excluded from rank-gap entry collection (via the per-group `group_is_direct` flag computed in `svg_edge_infos_builder.rs`) so they neither consume nor influence the shared protrusion band that sizes the real orthogonal (dependency) edges.
-    - **Same-rank (cycle) edges** with `Top` or `Bottom` faces are handled by `cycle_edge_collect_rank_gap_entries`. Both the from-endpoint and the to-endpoint are registered as same-side entries in the adjacent rank gap: `Top` face -> gap `(rank-1, rank)` on the `High` side; `Bottom` face -> gap `(rank, rank+1)` on the `Low` side. The `rank_gap_px` for each endpoint is the pixel distance from the node's face to the nearest boundary of the adjacent rank (the maximum bottom edge of rank-R-1 nodes for `Top`, or the minimum top edge of rank-R+1 nodes for `Bottom`). **Only nodes of the same category as the from-node** are included in this boundary search, so thing-node cycle edges are not pushed out by process nodes at the same rank. Cycle edges with `Left` or `Right` faces are skipped here and fall through to the `MIN_PROTRUSION_PX` safety net in Step 6.
-    - **Non-cycle edges**: The from-endpoint is registered in the rank gap between the from-node's rank and the adjacent rank toward the to-node. The to-endpoint is registered in the rank gap between the to-node's rank and the adjacent rank toward the from-node.
-    - Each intermediate spacer contributes two entries: its entry side protrudes into the gap before it, and its exit side protrudes into the gap after it. The first spacer's entry shares the same gap as the from-endpoint (opposite side), and the last spacer's exit shares the same gap as the to-endpoint (opposite side).
-    - Each entry records its `GapSide`, cross-axis coordinate, face offset, and rank gap pixel distance (computed by `rank_gap_px` for node endpoints or `spacer_gap_px` for spacer-to-spacer gaps).
-
-25. **Step 3: Assign protrusion depths (`fn protrusions_assign`).**
-
-    For each rank gap, all collected entries are assigned distinct protrusion depths. See [Protrusion depth assignment](#protrusion-depth-assignment) below.
-
-    **Jog separation (`fn jogs_separate`).** The proportional band split (below) sizes each side's band from the *tightest* `rank_gap_px` in the whole bucket. Because cross-container edges are lifted to their lowest-common-ancestor (LCA) rank gap, a fan of such edges sharing one LCA gap is bucketed together with unrelated short-gap endpoints, so their lateral legs collapse onto (near-)identical depths and read as one line (e.g. `edge_dep_ranks_slots` and `edge_dep_labels_offsets` in `018_edge_offsets_and_protrusions`). After the band split, `jogs_separate` re-nests **only** the spacer legs whose cross-axis spans (`[cross_axis_coord, jog_far_cross_axis]`) actually overlap and that have either **collapsed** (within `JOG_SEPARATION_MIN_PX = 7` of each other) or are **misordered** relative to the nesting rule below -- legs whose spans are disjoint may share a depth, since their legs never coincide (interval-graph style).
-
-    The nesting rule is stated in terms of each leg's **descent column** -- the cross-axis coordinate of the spacer / node the path continues along *after* the lateral jog (for a spacer entry or to-endpoint that is the endpoint's own `cross_axis_coord`; for a from-endpoint or spacer exit it is the next contact's `jog_far_cross_axis`). A leg **sweeps over** another when that other leg's descent column lies strictly inside its span, so the sweeping leg's lateral segment passes over the column the other descends along; the two must then sit at distinct depths or they cross. Each leg's jog sits at `boundary +/- depth` (`+` on the `Low` side, `-` on the `High` side), so the same physical "the sweeping leg clears the swept leg's descent" maps to **opposite** depth orders per side: on the `High` side a leg that sweeps over more must be **deeper**; on the `Low` side, **shallower**. The order is a **topological sort** of the `sweeps_over` relation, not a raw sweep *count*: each leg's `layer` is the longest `sweeps_over` chain below it (`layer[i] = 1 + max(layer[j])` over the legs `i` sweeps), so `A` sweeps `B` always implies `layer[A] > layer[B]` even when `B` sweeps more unrelated legs in total (a count-based order would invert that pair). The relation can rarely be cyclic (two legs each containing the other's descent column), so the longest-path relaxation is capped at `n` passes. The sign is folded into the layer key by side, and legs are re-laid deepest-first in that order, each forced at least `JOG_SEPARATION_MIN_PX` shallower than the overlapping legs already placed deeper than it (so the order holds even when the legs' channel widths are not monotonic with it) and never past its same-edge connecting partner on the opposite side (`min(rank_gap_px) * MAX_GAP_FRACTION - partner_depth`), so the deepened leg cannot overshoot its partner and reverse the path. This keeps a fan of overlapping legs nested so no lateral sweep cuts across another's descent -- both a right-sweeping fan (the top-gap fan in `0044_edge_offsets_and_protrusion_complex_2`, and `edge_dep_ranks_slots` vs `edge_dep_labels_offsets` in `0043_edge_offsets_and_protrusion_complex_1`) and a left-sweeping fan (the label-band return jogs in `0044`). Within an equal layer the wider channel claims the deeper depth.
-
-    Two further rules keep crowded LCA buckets from collapsing the shallow end of a chain: (1) the re-laid spacer legs floor at `MIN_PROTRUSION_PX` (a spacer has no arrow head), **not** the side band floor, which on a side holding to-endpoints is the larger `TO_PROTRUSION_MIN_PX` arrow-head clearance; and (2) only **spacer** legs act as fixed obstacles -- a from / to endpoint shares the same LCA bucket but sits at an unrelated rank-axis position (a deeply-nested to-endpoint is registered here yet physically descends far inside the container, and its placeholder depth is overwritten by Steps 5 / 5.5 / 5.6), so it is excluded as an obstacle. Without these the `0044` top-gap fan pins `edge_dep_ir_pass1` and `edge_dep_layout_contacts` onto the floor and they read as one line. From / to endpoints are themselves left fixed (their approach legs are separated by Steps 5.5 / 5.6). Buckets that are already nested and separated are byte-for-byte unchanged.
-
-    *Known limitation:* `jogs_separate` nests legs by protrusion **depth** (distance from each leg's own spacer boundary), which equals visual separation only when the legs protrude from the **same** boundary row. When two edges' spacers sit on different rows -- e.g. cross-container spacers padded differently per row -- equal depth separation does not guarantee equal *position* separation. A position-aware (absolute-coordinate) nesting would be needed to fully guarantee no overlap in those cases.
-
-    *Known limitation:* because `jogs_separate` works per LCA rank gap, it lifts and separates the **inter-rank-gap** legs but cannot coordinate the depths of deeper spacer-to-spacer transition legs **inside** the destination container, whose jog coordinate is governed by spacer protrusions split across several rank-gap buckets. The cross-container column snap (see [Spacer Coordinate Direction Awareness](#spacer-coordinate-direction-awareness)) mitigates the most common in-container zig-zag by collapsing an edge's own cross-container spacers onto a single straight column, but coordinating the depths of *unrelated* edges' in-container transitions remains a limitation of the LCA-bucket approach.
-
-    *Known limitation (label-routing return jogs):* a text-content spacer that routes an edge around a described node's label sits at the label's **measured** row bottom, which can fall a few pixels **above** the rendered text bottom (the text leaf measurement slightly underestimates the rendered line height). The nesting rule above places the innermost label-routing edge's return jog at the shallowest depth, i.e. right at the spacer's exit, so that jog can graze the last text line by those few pixels. Protrusion adjustment cannot push it lower without overshooting the next (target-column) spacer -- which itself sits at the label level -- so a clean fix belongs in the text-row height measurement / text-content spacer placement, not the protrusion calculator.
-
-26. **Step 4: Propagate node protrusions to shared spacer sides (fallback).**
-
-    If the first spacer's entry protrusion or the last spacer's exit protrusion was not assigned (because the node face was `None`), it falls back to the from/to protrusion value as a safety net.
-
-    **Excluded: same-rank, non-cycle edges** (`rank_from == rank_to && !is_cycle_edge`). Their sole spacer waypoint is a same-rank `edge_description_container`'s box-threading contact (`SpacerCoordinatesResolver::description_contact_resolve`) or a crossing spacer routing around one (`EdgeSpacerBuilder::build_edge_desc_container_spacers_for_edge_same_rank`), whose entry/exit coordinates already sit exactly on the box or the tiny crossing-spacer leaf -- not a real spacer needing its own lateral clearance stub. These edges' `from_protrusion`/`to_protrusion` are set separately by `OrthoProtrusionCalculator::same_rank_edge_protrusions_write` (sized to clear the arrow head at the real node, tens of pixels), and propagating that value into the spacer's entry/exit protrusion would extend the path's waypoint far past the box/spacer and back, producing a spurious double bend.
-
-27. **Step 5: Enforce minimum protrusions to clear divergent ancestor siblings (`fn protrusions_adjust_for_divergent_siblings`).**
-
-    For edges where the from/to nodes are at different nesting levels, each endpoint's protrusion must be large enough to clear all same-rank sibling nodes of the endpoint's **Divergent ancestor** at the LCA level. **Only nodes of the same category as the endpoint node** are considered as siblings, so a thing-node endpoint is not made to clear process nodes that happen to share the same rank.
-
-    The FROM endpoint adjustment is always applied. The **TO endpoint adjustment is skipped when the edge has cross-container spacers**: in that case the spacer already handles routing inside the to-node's container, so the `to_protrusion` only needs to reach the spacer exit (not exit the container's far boundary). Applying the adjustment with a spacer present would force `to_protrusion` all the way to the container boundary, causing the path to overshoot the spacer, re-enter the container from the outside, and produce a visual zigzag.
-
-    **Row-grouped staggering.** Two edges between nested nodes can share the same inter-rank gap and clear the *same* divergent-ancestor sibling row (e.g. `0027` -- two edges from different sibling containers into a third nested container; `0028` -- into two different nested containers at the same rank). Their per-endpoint clearance is then (near-)identical, so a naive per-edge `max` collapses the distinct band depths from Step 3 onto one value and the two edges' lateral routing segments overlap. (This is why it only manifests when the `to` node is nested: when `to` is a plain node its clearance is ~0, so Step 3's distinct `to_protrusion` survives and separates the segments.)
-
-    To avoid the collapse, non-cycle endpoints are grouped by a **sibling-row key** -- `(divergent-ancestor parent container, divergent-ancestor rank, face, node category)`. Within each group each endpoint's base depth is its **own** clearance (`min_protrusion`, which already reaches the shared sibling-row extreme coordinate from that endpoint's own face), and endpoints are staggered `MIN_PROTRUSION_PX` apart, deepest-first by cross-axis coordinate (descending, matching the `side_sort` tie-break in `protrusions_assign`). The staggered depth is `max`-ed onto the existing protrusion, so a larger Step 3 / cycle value is never reduced. The per-endpoint base (rather than a group-wide `max` of the clearances) is required because `min_protrusion` is a *relative* delta to a shared absolute target: endpoints in one group can sit at different face coordinates (nodes nested in containers of different widths -- e.g. when a sibling container is widened by a long node description), so `max`-ing the relative deltas and applying the result to every endpoint over-shoots the endpoints closer to the target, driving their protrusion tips far past the sibling row. A group of size one reduces to the previous `max(protrusion, clearance)` behaviour, so single-edge layouts are byte-for-byte unchanged. Cycle edges are excluded from the grouping and keep the independent `max` path (they are equalised / stacked in Step 6).
-
-    *Note:* this divergent-sibling staggering is separate from the `jogs_separate` interval-graph re-spacing in Step 3. Staggering here forces a distinct depth for **every** endpoint clearing a shared sibling row; `jogs_separate` instead forces differing depths only for spacer legs whose lateral (cross-axis) spans actually overlap, letting disjoint legs share a depth.
-
-27a. **Step 5.5: Separate approach channels of spacer-crossing edges (`fn protrusions_separate_spacer_approach_channels`).**
-
-    Step 5 deliberately skips the divergent-sibling adjustment for the TO endpoint of spacer-crossing edges (see above). But two such edges that enter the **same to-node** via spacers that **exit at the same coordinate** (e.g. `0030` -- two edges into a nested rank-1 node, whose cross-container spacers are stacked in the same rank container around the rank-0 sibling) share the narrow gap between the last spacer exit and the to-node face. The overloaded rank gap leaves no band to separate them in Step 3, so their `to_protrusion` and last-spacer `exit_protrusion` both floor to (near-)identical values. The vertical approach leg sits at the **midpoint** of the spacer-exit tip and the to tip, so the two legs coincide and overlap.
-
-    This step groups spacer-crossing edges by `(to-node id, to-face, last-spacer exit coordinate)` and, for each group of two or more, assigns each edge a **distinct leg coordinate** in the `[spacer exit, to-node face]` gap. Both the `to_protrusion` and the last spacer's `exit_protrusion` are set so the spacer-exit tip and the to tip **meet on that leg** -- a clean straight approach with no Z/S wiggle. Legs are distributed evenly between the gap's floors (`TO_PROTRUSION_MIN_PX` / own-label clearance on the to side, `MIN_PROTRUSION_PX` on the spacer side); edges are ordered by cross-axis so the leg ordering does not run a short spacer stub across another edge's leg. Groups of a single edge (the common case) are left unchanged, so single-edge layouts are byte-for-byte unchanged.
-
-27b. **Step 5.6: Nest approach legs of edges entering the same to-face from different rank-gap buckets (`fn protrusions_separate_shared_to_face_channels`).**
-
-    The `RankGapKey` used in Steps 2-3 is derived from each edge's **LCA-level** ranks. A cross-container (spacer-crossing) edge therefore keys its to-endpoint by the LCA rank gap, while a plain edge into the same nested node keys its to-endpoint by that node's **container-level** rank gap. The two land in **different buckets** and never compete in Step 3, so their approach legs are chosen independently and can cross. In `0036`, the local edge `t_c_00 -> t_c_01` (container gap) and the cross-container edge `t_a_01 -> t_c_01` (LCA gap) both enter `t_c_01`'s `Top` face; the cross-container edge's deeper leg sweeps across the local edge's vertical leg and then its horizontal leg -- two crossings.
-
-    This step groups non-cycle to-endpoints by `(to-node id, to-face)`. For each group that **mixes** a spacer-crossing edge with at least one other edge (the cross-bucket case; pure single-bucket fan-ins stay with Step 3, and pure spacer-channel groups with Step 5.5), it nests the legs within the **physical band** between the to-face and the nearest same-container, same-category sibling on the approach side (`fn approach_band`, robust to `RankDir` because it selects the nearest sibling in the to-face's outward direction rather than by rank arithmetic). Depths are stacked from the to-side floor (`TO_PROTRUSION_MIN_PX` / own-label clearance) upward in `MIN_PROTRUSION_PX` steps, deepest for the smallest face offset (matching the deepest-first-by-offset convention in `protrusions_assign`), capped at `MAX_GAP_FRACTION` of the band. For spacer-crossing edges the last spacer's `exit_protrusion` is updated so the spacer exit and the to tip still meet on the chosen leg. Groups without the mix are left unchanged, so single-bucket layouts are byte-for-byte unchanged.
-
-
-### Protrusion depth assignment (`fn protrusions_assign`)
-
-This function assigns protrusion depths to all endpoints within a single rank gap:
-
-27. **Find the tightest constraint.**
-
-    The minimum `rank_gap_px` across all entries in the gap determines the available space. The total protrusion band shared by **both** sides of the gap is `available = min_gap_px * MAX_GAP_FRACTION` (where `MAX_GAP_FRACTION = 0.9`). The from-side and to-side fans grow from opposite gap boundaries toward each other, so capping their **combined** depth at `available` leaves `(1 - MAX_GAP_FRACTION) * gap` (10%) as the central routing segment and guarantees the deepest from-tip and deepest to-tip never cross.
-
-28. **Small gap fallback.**
-
-    If `available` is less than `MIN_PROTRUSION_PX` (3.0 px), or the two sides' floors (see Step 31) cannot both fit within `available`, all entries receive a minimal protrusion of `min(MIN_PROTRUSION_PX, min_gap_px * 0.5)` (to-endpoints are still floored in `protrusion_write`).
-
-29. **Partition by gap side and sort.**
-
-    Entries are partitioned into `Low` and `High` groups. Each group is sorted by face offset (ascending), then cross-axis coordinate. This spatial ordering ensures that edges whose contact points are further apart receive longer protrusions, and edges closer together receive shorter ones, reducing visual cross-over.
-
-30. **Identify crossing edges.**
-
-    Edges that appear on both sides of the gap are identified. Their protrusion depths on each side are assigned independently based on that side's spatial ordering, so the high-side ordering is not dictated by the low-side sort.
-
-31. **Split the band proportionally and assign per-side depths.**
-
-    Each side is ordered deepest-first as `single-side entries ++ crossing entries` (low side: `single_low ++ crossing_low`; high side: `crossing_high ++ single_high`), preserving the previous convention where single-side edges protrude further than crossing edges on the same side.
-
-    Each side reserves a **floor**: a side containing any `ToEndpoint` uses `TO_PROTRUSION_MIN_PX` (11.0 px, the arrow-head clearance) as its shallowest depth; from / spacer-only sides use `MIN_PROTRUSION_PX` (3.0 px). A backward edge reverses the from/to sides, so the actual endpoint kinds are inspected rather than the side name.
-
-    The growable slack above the two floors (`slack = available - low_floor - high_floor`) is split **proportionally to each side's endpoint count**, so per-protrusion spacing stays even even when the from/to counts are imbalanced:
-    - `low_band  = low_floor  + slack * n_low  / (n_low + n_high)`
-    - `high_band = high_floor + slack * n_high / (n_low + n_high)`
-
-    By construction `low_band + high_band <= available`. Within each side's `[floor, band]` range, the `n` entries receive distinct deepest-first depths `band - i * (band - floor) / (n - 1)` (index 0 = `band`, the deepest); a lone entry sits at the midpoint of its band.
-
-32. **Arrow-head clearance floor for to-endpoints.**
-
-    Every edge has an arrow head drawn at its to-endpoint, occupying `ARROW_HEAD_LENGTH` (8.0 px) of the path's final straight segment. To keep the Z/S bend clear of the arrow head, `protrusion_write` floors every `ToEndpoint` protrusion to `TO_PROTRUSION_MIN_PX` (`ARROW_HEAD_LENGTH + ARROW_HEAD_CLEARANCE_PX = 11.0` px), capped at `entry.rank_gap_px * MAX_GAP_FRACTION` so tight gaps are never overshot. The per-side floor in Step 31 already reserves this clearance on any to-side, so `protrusion_write` is consistent with the band allocation. Because the floor is applied centrally in `protrusion_write`, it covers the per-side distribution and the small-gap fallback alike, and Steps 4-5 (spacer fallback, divergent-sibling adjustment) see the floored value. Cycle edges and self-loops also receive the clearance: their single rank-gap entry is registered with the `ToEndpoint` kind (see [Gap-based protrusion for cycle edges](#gap-based-protrusion-for-cycle-edges-fn-cycle_edge_collect_rank_gap_entries)), and the unregistered fallback in `protrusions_assign_cycle_edges` stacks depths from `TO_PROTRUSION_MIN_PX` upward.
-
-
-### Helper functions
-
-33. **`rank_gap_px`**: computes the pixel distance in the rank direction for one non-cycle endpoint. For the from-endpoint, this is the distance from the from-node's face center to the first spacer entry (or to-node if no spacers). For the to-endpoint, it is the distance from the to-node's face center to the last spacer exit (or from-node if no spacers). The result is then **capped at the boundary of the other node's divergent ancestor**: for a Bottom-face protrusion the cap is the distance from the from-node's face to the Top face of the to-node's divergent ancestor (i.e. the near boundary of the destination container). This prevents the per-side band from exceeding the actual inter-rank gap when nodes are deeply nested, which would otherwise cause both protrusion tips to land at the same coordinate and suppress the Z/S bend. Cycle edge endpoints use a different computation in `cycle_edge_collect_rank_gap_entries` (see below).
-34. **`spacer_gap_px`**: computes the pixel distance between two consecutive spacers along the rank axis (from the exit of one spacer to the entry of the next).
-35. **`spacer_gap_key`**: computes the `RankGapKey` for the gap between two consecutive spacers by interpolating ranks between the from-node and to-node.
-36. **`face_offset_resolve`**: resolves the face offset (slot offset) for a single endpoint from `face_offsets_by_node_face`. Spacer endpoints have a face offset of `0.0`.
-37. **`cross_axis_coord`**: returns the cross-axis coordinate: X for `Top`/`Bottom` faces, Y for `Left`/`Right` faces.
-38. **`axis_distance`**: computes the absolute distance along the rank axis between two points: `|by - ay|` for `Top`/`Bottom` faces, `|bx - ax|` for `Left`/`Right` faces.
-39. **`protrusion_write`**: writes the computed protrusion depth into the correct slot in the output (`from_protrusion`, `to_protrusion`, or `spacer_protrusions[i].entry_protrusion` / `exit_protrusion`), dispatching on `RankGapEndpointKind`.
-40. **`node_category`**: maps a node's entity types to a [`NodeCategory`](#concepts) variant (`Thing`, `Tag`, `Process`, or `Other`). Used in `cycle_edge_collect_rank_gap_entries` and `min_protrusion_divergent_sibling_extent` to filter out unrelated node types from rank-gap and sibling-extent calculations.
-
-
-### How protrusions are consumed
-
-40. The `OrthoProtrusionParams` are passed to `EdgePathBuilderPass2Ortho::build_spacer_edge_path` (in [`edge_path_builder_pass_2_ortho.rs`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_path_builder_pass_2/edge_path_builder_pass_2_ortho.rs)), which constructs the final SVG path. The path is built in reverse (end to start) as a sequence of waypoints. Each waypoint has a coordinate and a direction. Between consecutive waypoints, a multi-leg orthogonal segment with arc-rounded corners (using `ARC_RADIUS = 4.0` px and `KAPPA` for cubic bezier approximation) is drawn.
-41. At each node endpoint, if the protrusion is non-zero, an extra waypoint is added at `(contact_x + face_outward_dx * protrusion, contact_y + face_outward_dy * protrusion)`, extending the path perpendicular to the face before the main routing segment begins.
-42. At each spacer, four waypoints are added: the exit + exit protrusion, the exit, the entry, and the entry - entry protrusion. The protrusion waypoints push the routing legs away from node faces so that parallel edges sharing the same gap run at distinct depths.
+Only nodes of the same category (`Thing`, `Tag`, `Process`, or `Other`) are considered as siblings, so thing edges are not routed around process nodes.
 
 ### Protrusion-tip crossing guard (`fn from_protrusion_capped`)
 
-43. For edges between deeply-nested nodes the band-assigned `from_protrusion` can exceed the available gap between the two outer containers. When the divergent-sibling adjustment (Step 5) simultaneously raises `to_protrusion` to clear the destination container hierarchy, the sum `from_protrusion + to_protrusion` can exceed the full node-to-node gap. This places the from-tip *past* the to-tip in the routing direction -- the tips cross -- so any Z/S segment drawn between them would re-enter the destination container.
+The `from_protrusion` is capped when the two protrusions add up to more than the gap between the two faces.
 
-    Note: within a single rank gap the per-side proportional split (Step 31) already guarantees `from_protrusion + to_protrusion <= MAX_GAP_FRACTION * gap`, and the `rank_gap_px` cap (see item 33) limits each side's band to the actual inter-rank gap. The `from_protrusion_capped` guard is a rarely-hit secondary safety net for remaining edge cases (e.g. very small rank gaps, the divergent-sibling adjustment raising `to_protrusion` after band assignment, or edges where the cap does not fully constrain the protrusion).
-
-    The fix is applied in `build_ortho_edge_path` via a helper `fn from_protrusion_capped`. For aligned opposite-face pairs (Bottom-Top, Top-Bottom, Left-Right, Right-Left), it computes `gap = |end_axis - start_axis|` and, when `from_protrusion + to_protrusion > gap`, caps the from-protrusion to `(gap - to_protrusion).max(0.0)`. For other face-pair combinations (cycle edges, L-shaped routing) it returns the from-protrusion unchanged.
-
-    After the cap, both protrusion tips meet at the same axis coordinate. The V-spike guard in `connect_waypoints` (see item 45) then replaces the Z/S U-bend between the tips with a straight horizontal line -- no direction reversal occurs at the meeting point.
+Without the cap, the from tip is past the to tip, and the bend between the tips re-enters the destination container.
 
 ### Same-axis collinear check in `connect_waypoints`
 
@@ -360,7 +269,7 @@ This function assigns protrusion depths to all endpoints within a single rank ga
 
     - **Same-axis return** -- the return leg from a protrusion tip back to the node contact point. Both points have the same x-coordinate (for a vertical face) or same y-coordinate (for a horizontal face). The displacement is purely backward (dot_p = -1), and a straight line is correct.
 
-    - **Anti-collinear with perpendicular offset** -- the protrusion tips cross (see above) or the path connects two tips at different positions with a large backward component. `dot_p` approaches -1 when the perpendicular offset is small relative to the backward displacement. A straight diagonal line is *incorrect* here; an orthogonal Z/S bend is required.
+    - **Anti-collinear with perpendicular offset** -- the protrusion tips cross (see the crossing guard above) or the path connects two tips at different positions with a large backward component. `dot_p` approaches -1 when the perpendicular offset is small relative to the backward displacement. A straight diagonal line is *incorrect* here; an orthogonal Z/S bend is required.
 
     The fix replaces `dot_p.abs() > 0.95` with `dot_p > 0.95 || is_same_axis`, where `is_same_axis` is `true` when both waypoints share the same routing axis (no perpendicular component): `|dx| < 1e-3` for a vertical departure, `|dy| < 1e-3` for a horizontal departure. This correctly draws straight lines for same-axis returns while routing the anti-collinear-with-offset case through the Z/S logic.
 
@@ -376,12 +285,12 @@ This function assigns protrusion depths to all endpoints within a single rank ga
 
     The fix is in `connect_waypoints`: at the start of the vertical Z/S branch, before computing the bend point, a guard fires when `|py - qy| < 1e-3` **and** `p_dy * q_dy < 0` (opposite vertical directions). In that case a **straight horizontal line** is drawn from p to q and the function returns early. The horizontal analogue applies for the horizontal Z/S branch (`|px - qx| < 1e-3`, `p_dx * q_dx < 0`).
 
-    This guard is rarely triggered after the `rank_gap_px` cap fix, since the cap prevents both protrusion tips from landing at the same coordinate in normal routing. It remains as a safety net for degenerate layouts.
+    This guard is a safety net for layouts where both tips are at the same coordinate.
 
 
 ## Spacer Coordinate Direction Awareness
 
-43. Spacer nodes are 5x5 px taffy leaf nodes inserted at intermediate ranks. After taffy computes the layout, each spacer's absolute position is resolved into a `SpacerCoordinates { entry_x, entry_y, exit_x, exit_y }`, representing the entry and exit points that the edge path passes through.
+43. Spacer nodes are taffy leaf nodes, `edge_grid_size` px wide and tall, inserted at intermediate ranks. After taffy computes the layout, each spacer's absolute position is resolved into a `SpacerCoordinates { entry_x, entry_y, exit_x, exit_y }`, representing the entry and exit points that the edge path passes through.
 44. The entry and exit points of a spacer depend on the diagram's `RankDir`. This is implemented in `fn calculate` in [`edge_spacer_coordinates_calculator.rs`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_spacer_coordinates_calculator.rs):
     - `TopToBottom` -- entry at the top midpoint (smallest y), exit at the bottom midpoint (largest y). The path passes vertically downward through the spacer.
     - `BottomToTop` -- entry at the bottom midpoint (largest y), exit at the top midpoint (smallest y). The path passes vertically upward through the spacer.
@@ -390,7 +299,7 @@ This function assigns protrusion depths to all endpoints within a single rank ga
 45. When cross-container spacers are merged with rank-based spacers, they are sorted by the main-axis coordinate (`entry_y` for vertical flows, `entry_x` for horizontal flows) so that the spacers appear in the correct visual order along the edge path. This sorting is implemented in `fn spacer_coordinates_from_spacers` in [`svg_edge_infos_builder.rs`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/svg_edge_infos_builder.rs) and `fn spacer_coordinates_resolve` in [`ortho_protrusion_calculator.rs`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/ortho_protrusion_calculator.rs).
 46. **Cross-container column snap.** Before merging, an edge's cross-container spacers are collapsed onto a single straight **cross-axis column** by `fn cross_container_spacers_snap_to_column` in [`spacer_coordinates_resolver.rs`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/spacer_coordinates_resolver.rs). Cross-container spacers are *appended* to each rank row, so their cross-axis position is set by how much sibling content precedes them in that row. When an edge routes through several rows whose preceding content differs -- e.g. a deeper row drops a sibling edge's spacer that had padded this edge's spacer outward in the shallower rows -- the per-row spacers land at different cross-axis coordinates and the path zig-zags, which can cross a neighbouring straight-column edge (`edge_dep_ranks_slots` vs `edge_dep_labels_offsets` in `0043`). All of an edge's cross-container spacers sit on the **same** side of the rows' nodes (the gap side they were appended on), so collapsing them onto the single **outermost** coordinate (max cross-axis for `TopToBottom` / `LeftToRight`, min for the reversed-flex `BottomToTop` / `RightToLeft`) keeps the column clear of every row's node -- each row's node ends at or inside its own spacer. Because the snap acts only on the resolved coordinates shared by both the path builder and the protrusion calculator, both agree on the straightened column. A single cross-container spacer is already a straight column, so the snap is a no-op below two and only `0043` triggers it among the current fixtures.
 
-47. **Text-content (node-label) spacers are excluded from the snap.** Spacers in `EdgeSpacerTaffyNodes::text_content_spacer_taffy_node_ids` (see [Edge Spacers -- Text-Content (Node-Label) Spacers](edge_spacers.md)) are resolved as routing waypoints but **not** passed to `cross_container_spacers_snap_to_column`. A text-content spacer marks a column just past a described node's label so a cross-container edge can bow around it; snapping it together with the rank-row spacers would pull the edge's whole descent column onto the label's far side (and up above the node), instead of keeping the detour local to the text band. So the edge approaches at its normal column, bows out only around the label, then returns to its rank column for the descendants. To keep the **return jogs** of multiple edges (label column back to each edge's rank column) at distinct depths, the node's text `Row` carries a bottom margin of `N * TEXT_CONTENT_SPACER_GAP_PX`, enlarging only the label -> rank-0 gap so the protrusion band can stagger one jog depth per edge (`0044_edge_offsets_and_protrusion_complex_2`).
+47. **Text-content (node-label) spacers are excluded from the snap.** Spacers in `EdgeSpacerTaffyNodes::text_content_spacer_taffy_node_ids` (see [Edge Spacers -- Text-Content (Node-Label) Spacers](edge_spacers.md)) are resolved as routing waypoints but **not** passed to `cross_container_spacers_snap_to_column`. A text-content spacer marks a column just past a described node's label so a cross-container edge can bow around it; snapping it together with the rank-row spacers would pull the edge's whole descent column onto the label's far side (and up above the node), instead of keeping the detour local to the text band. So the edge approaches at its normal column, bows out only around the label, then returns to its rank column for the descendants. Each edge turns back to its rank column on a separate row of the router after the label.
 
 48. **Spacer turn minimization.** The column snap (item 46) only unifies spacers of the *same* kind (cross-container spacers among themselves); a text-content spacer excluded from that snap (item 47), or any other spacer whose own local position happens to sit strictly between two other spacers' turns, can still leave a "notch" -- the path bows out to a wider column, dips back in to visit the notch spacer, then bows out again, an unnecessary extra bend. `EdgePathBuilderPass1::spacers_turn_minimize` in [`edge_path_builder_pass_1.rs`](crate/input_ir_rt/src/taffy_to_svg_elements_mapper/edge_path_builder_pass_1.rs) removes this: for a straight rank-aligned flow (both faces on the same axis) with two or more spacers, it iteratively drops any spacer that is at or inside **both** its (currently kept) neighbours' cross-axis coordinates -- and strictly inside at least one -- snapping the dropped spacer's cross-axis coordinate to the next kept turn (or the to-node contact) so its leg merges with that turn's leg. Clean monotonic staircases (no spacer inside both neighbours) are left byte-for-byte unchanged. This is a *general* notch-elimination pass over whichever spacers the curvature-specific builder receives -- it is not limited to text-content spacers, and applies equally to a cross-container spacer that happens to be less extreme than its neighbours.
 
@@ -423,10 +332,9 @@ follows:
 - **Offsets**: both contacts register with `EdgeFaceContactTracker`, so they
   receive distinct slot offsets (or a label-aligned offset for the from
   contact when a description label is present).
-- **Protrusions**: self-loops flow through the cycle-edge protrusion path
-  (`cycle_edge_collect_rank_gap_entries` for `Top`/`Bottom` faces with an
-  adjacent rank, otherwise Case B of `protrusions_assign_cycle_edges`), giving
-  both contacts the same depth.
+- **Depth**: a self loop on a rank axis face turns on an edge grid row.
+  Otherwise, `protrusions_assign_cycle_edges` gives both contacts the same
+  depth.
 - **Path**: `EdgeCurvature::Orthogonal` produces a U-shape via the standard
   waypoint machinery (same-face pair, equal protrusion tips bridged by the
   same-coordinate Z/S rule). `EdgeCurvature::Curved` uses
@@ -448,35 +356,11 @@ follows:
     The tie-breaking condition `dx.abs() >= dy.abs()` means that when the horizontal displacement equals the vertical displacement, the horizontal rule applies.
 
 
-### Gap-based protrusion for cycle edges (`fn cycle_edge_collect_rank_gap_entries`)
+### Cycle edge protrusions (`fn protrusions_assign_cycle_edges`)
 
-50. For cycle edges with `Top` or `Bottom` faces, a **single entry** is registered in the adjacent rank gap in Step 2 of `calculate`. This lets the edge compete for protrusion slots alongside non-cycle edges in the same gap. The entry uses the **`ToEndpoint` kind** so the arrow-head clearance floor in `protrusion_write` applies (cycle edges and self-loops also carry an arrow head at their to-endpoint); its sorting keys (face offset, cross-axis coordinate) are taken from the from side, which is equivalent because both endpoints share the same face and rank. Step 6 (`fn protrusions_assign_cycle_edges`) then copies the assigned depth to the from-endpoint, producing a symmetric U-shaped arc.
+Cycle edges on the rank axis turn on an edge grid row. Cycle edges on faces across the rank axis get their depth here.
 
-    - **`rank_gap_px` for cycle edges**: the pixel distance is computed directly from layout coordinates, not from the distance to the other endpoint. The **adjacent rank boundary** is found by iterating over all nodes at the adjacent rank within the same scope (`node_ranks_nested.ranks_for(parent_container)`), then taking:
-      - For `Top` face: the **maximum** `y + height_collapsed` (bottom edge) of adjacent rank-R-1 nodes.
-      - For `Bottom` face: the **minimum** `y` (top edge) of adjacent rank-R+1 nodes.
-
-      Then `rank_gap_px = node.y - adjacent_boundary` (Top) or `adjacent_boundary - (node.y + node.height_collapsed)` (Bottom). If no adjacent-rank nodes exist, or the computed gap is non-positive, the endpoint is not registered (falls through to Step 6).
-
-    - **Gap side**: the cycle edge's entry is on the `High` side for `Top` face, or `Low` side for `Bottom` face. This makes it a `single_side` entry in `protrusions_assign`, receiving a unique slot.
-
-    - **Sharing the gap with non-cycle edges**: if non-cycle edges also have endpoints in the same gap (e.g. an edge from rank R-1 to rank R contributes its to-endpoint on the `High` side of gap (R-1, R)), all entries compete together for the gap's protrusion band. The tightest `rank_gap_px` across all entries sizes the band via `MAX_GAP_FRACTION = 0.9`, which is then split proportionally between the two sides (see [Protrusion depth assignment](#protrusion-depth-assignment-fn-protrusions_assign)). This ensures the from-side and to-side fans together never exceed 90% of the actual gap, leaving room for the routing segment and arrowhead.
-
-### Cycle edge protrusion finalisation (`fn protrusions_assign_cycle_edges`)
-
-51. After gap-based assignment (Steps 2–5), Step 6 calls `protrusions_assign_cycle_edges` which handles two cases:
-
-    **Case A -- registered / adjusted cycle edges** (`to_protrusion > 0` or `from_protrusion > 0`): the edge was assigned a depth by the gap-based step (written to `to_protrusion`, already floored for arrow-head clearance by `protrusion_write`) and/or raised by the divergent-sibling adjustment (Step 5). Both endpoints are equalized at the larger depth (with `MIN_PROTRUSION_PX` as a floor), producing a symmetric U-shaped arc.
-
-    **Case B -- unregistered cycle edges** (both protrusions zero): edges that returned early from `cycle_edge_collect_rank_gap_entries` (boundary ranks, no adjacent rank nodes, or `Left`/`Right` faces). These are grouped by `(from_face, rank_from)` -- all edges routing in the same direction at the same rank -- then sorted by face offset then cross-axis coordinate (matching the ordering in `protrusions_assign`). Within each group of N edges, depths are stacked from the arrow-head clearance floor:
-
-    - `slot[N-1]` (last sorted entry) -> `TO_PROTRUSION_MIN_PX` (shortest, innermost arc)
-    - `slot[0]` (first sorted entry) -> `TO_PROTRUSION_MIN_PX + (N-1) × MIN_PROTRUSION_PX` (longest, outermost arc)
-    - Adjacent slots are `MIN_PROTRUSION_PX` apart
-
-    Both `from_protrusion` and `to_protrusion` are set to the same assigned depth. Unregistered cycle edges protrude into open space (boundary ranks or `Left`/`Right` faces), so no gap cap applies.
-
-52. The stacking order -- first-sorted entry gets the longest protrusion -- mirrors the slot assignment in `protrusions_assign` for single-side entries. This matches the face-offset + cross-axis sorting used for the adjacent-rank case, so the visual layering is consistent whether or not an adjacent rank exists.
+An edge that clears sibling nodes protrudes that far at both ends. Other edges are grouped by face and rank, and stacked `MIN_PROTRUSION_PX` apart from `TO_PROTRUSION_MIN_PX`, ordered by face offset and then by cross axis coordinate.
 
 
 ### Z/S bend direction for same-coordinate protrusion tips

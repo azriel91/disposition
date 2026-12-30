@@ -1,5 +1,5 @@
 use disposition_ir_model::{
-    edge::{EdgeGroups, EdgeId, EdgeLabels},
+    edge::{EdgeFaceAssignments, EdgeGroups, EdgeId, EdgeLabels},
     entity::EntityTypes,
     layout::NodeLayouts,
     node::{
@@ -56,6 +56,10 @@ pub(crate) struct TaffyBuildCtx<'ctx> {
     pub(crate) node_nesting_infos: &'ctx NodeNestingInfos<'static>,
     /// Per-node face-to-edge-IDs mapping used to build envelope label slots.
     pub(crate) node_face_edges: &'ctx NodeFaceEdges<'static>,
+    /// Node faces that each edge contacts.
+    ///
+    /// Used to determine which rank gaps each edge crosses.
+    pub(crate) edge_face_assignments: &'ctx EdgeFaceAssignments<'static>,
     /// All edge groups in the diagram.
     pub(crate) edge_groups: &'ctx EdgeGroups<'static>,
     /// Text labels for each edge endpoint.

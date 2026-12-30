@@ -18,6 +18,7 @@ use disposition_taffy_model::{
 
 use super::{
     edge_description_builder::EdgeDescriptionBuilder,
+    edge_grid_router_builder::{EdgeGridLevel, EdgeGridRouterBuilder},
     edge_spacer_builder::{EdgeSpacerBuilder, TextContentSpacersBuilt},
     md_node_builder::MdNodeBuilder,
     rank_and_sibling_index_middle::RankAndSiblingIndexMiddle,
@@ -33,20 +34,6 @@ use crate::md_text::md_blocks_parser::MdBlocksParser;
 /// text-content edge spacers, and between adjacent spacers, so the snapped
 /// descent columns of multiple traversing edges stay visually separated.
 const TEXT_CONTENT_SPACER_GAP_PX: f32 = 12.0;
-
-/// Per-traversing-edge bottom margin (in pixels) added below a described
-/// node's text band, reserving room for each edge's return jog -- from the
-/// text-band column back to its rank column -- to be staggered to a distinct
-/// depth.
-///
-/// The ortho protrusion calculator distributes those jog depths across this
-/// band (scaled by `MAX_GAP_FRACTION`), so the band only needs to be large
-/// enough that adjacent jogs clear the "reads as one line" separation, not the
-/// full text-content gap. It is intentionally smaller than
-/// [`TEXT_CONTENT_SPACER_GAP_PX`] (which sizes the horizontal spacing between
-/// spacers); an over-large margin spreads the jogs out and leaves a wide,
-/// empty band below the label.
-const TEXT_CONTENT_SPACER_MARGIN_PX: f32 = 7.5;
 
 /// Half a line of vertical breathing room (in pixels) added below a diagram
 /// node's markdown text.
@@ -408,7 +395,6 @@ impl TaffyDiagramNodeBuilder {
         let TextContentSpacersBuilt {
             spacer_taffy_node_ids: text_content_spacer_ids,
             edge_spacer_taffy_nodes: text_content_spacer_taffy_nodes,
-            jog_spacer_count,
         } = EdgeSpacerBuilder::build_text_content_spacers(
             ctx,
             state.taffy_tree,
@@ -436,23 +422,6 @@ impl TaffyDiagramNodeBuilder {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::STRETCH,
                 gap: Size::length(TEXT_CONTENT_SPACER_GAP_PX),
-                // Enlarge only the gap below the label (text band -> rank 0) so
-                // each traversing edge's return jog -- from the text-band
-                // column back to its rank column -- has room to be staggered to
-                // a distinct depth. Only jogging (non-direct) edges are
-                // counted: direct-curvature edges keep a zero-width spacer in
-                // the row for x-layout stability but never draw a jog, so they
-                // must not inflate this band (which would over-spread the jog
-                // depths). Taffy adds this margin on top of the wrapper
-                // column's own gap, leaving the inter-rank gaps untouched.
-                margin: Rect {
-                    left: LengthPercentageAuto::length(0.0),
-                    right: LengthPercentageAuto::length(0.0),
-                    top: LengthPercentageAuto::length(0.0),
-                    bottom: LengthPercentageAuto::length(
-                        jog_spacer_count as f32 * TEXT_CONTENT_SPACER_MARGIN_PX,
-                    ),
-                },
                 ..Default::default()
             };
             state
@@ -478,7 +447,7 @@ impl TaffyDiagramNodeBuilder {
         // the edges at this nesting level, inserting rank spacers into
         // `rank_to_taffy_ids` and accumulating taffy nodes into
         // `nested_edge_taffy_nodes`.
-        let position_to_container_ids = Self::child_edge_spacers_and_descriptions_build(
+        let mut position_to_container_ids = Self::child_edge_spacers_and_descriptions_build(
             ctx,
             state,
             child_hierarchy,
@@ -502,6 +471,19 @@ impl TaffyDiagramNodeBuilder {
         //   child_container_1: {} # nodes with rank n + 1
         //   child_container_2: {} # nodes with rank n + 2
         // ```
+        let ranks = rank_to_taffy_ids.keys().copied().collect::<Vec<_>>();
+        let edge_grid_level = EdgeGridLevel::Container {
+            node_id: &ir_node_id,
+        };
+        EdgeGridRouterBuilder::build(
+            ctx,
+            state,
+            edge_grid_level,
+            &ranks,
+            child_container_style.flex_direction,
+            &mut position_to_container_ids,
+        );
+
         TaffyContainerBuilder::rank_taffy_ids_reverse_if_direction_reversed(
             &child_container_style,
             &mut rank_to_taffy_ids,
@@ -547,27 +529,43 @@ impl TaffyDiagramNodeBuilder {
         // top.
         let rank_stacking_container_style =
             TaffyContainerBuilder::rank_stacking_container_style(&child_container_style);
-        let rank_content_node_ids =
-            if rank_stacking_container_style.flex_direction == wrapper_style.flex_direction {
-                rank_container_ids
-            } else {
-                let rank_stacking_container_id = state
-                    .taffy_tree
-                    .new_with_children(rank_stacking_container_style, &rank_container_ids)
-                    .unwrap_or_else(|e| {
-                        panic!(
-                            "Expected to create rank stacking container node for {node_id}. \
+        let ranks_are_beside_label =
+            rank_stacking_container_style.flex_direction == wrapper_style.flex_direction;
+        let mut rank_sibling_ids = Vec::new();
+        if ranks_are_beside_label {
+            rank_sibling_ids.push(taffy_text_content_node_id);
+        }
+        rank_sibling_ids.extend(rank_container_ids.iter().copied());
+        let layout_id: &Id<'static> = ir_node_id.as_ref();
+        EdgeGridRouterBuilder::gaps_overlap(
+            state.taffy_tree,
+            ctx.node_layouts,
+            layout_id,
+            child_container_style.flex_direction,
+            &rank_sibling_ids,
+            state.edge_grid_router_taffy_nodes,
+        );
+
+        let rank_content_node_ids = if ranks_are_beside_label {
+            rank_container_ids
+        } else {
+            let rank_stacking_container_id = state
+                .taffy_tree
+                .new_with_children(rank_stacking_container_style, &rank_container_ids)
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "Expected to create rank stacking container node for {node_id}. \
                              Error: {e}"
-                        )
-                    });
-                state.taffy_id_to_kind.insert(
-                    rank_stacking_container_id,
-                    TaffyNodeKind::RankStackingContainer {
-                        node_id: ir_node_id.clone(),
-                    },
-                );
-                vec![rank_stacking_container_id]
-            };
+                    )
+                });
+            state.taffy_id_to_kind.insert(
+                rank_stacking_container_id,
+                TaffyNodeKind::RankStackingContainer {
+                    node_id: ir_node_id.clone(),
+                },
+            );
+            vec![rank_stacking_container_id]
+        };
 
         let node_shape = ctx
             .node_shapes

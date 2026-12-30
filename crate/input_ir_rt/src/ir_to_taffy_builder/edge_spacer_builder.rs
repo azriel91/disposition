@@ -41,8 +41,6 @@ mod edge_spacer_build_decision_build;
 mod edge_spacer_build_decision_skip;
 mod lca_depth_calculator;
 
-const EDGE_SPACER_LENGTH: f32 = 5.0;
-
 /// Builds spacer taffy nodes for edges that cross multiple ranks.
 ///
 /// When edges connect nodes at different ranks, spacer nodes are
@@ -63,13 +61,6 @@ pub(crate) struct TextContentSpacersBuilt {
     pub(crate) spacer_taffy_node_ids: Vec<taffy::NodeId>,
     /// Per-edge text-content spacer nodes to merge into the diagram-wide map.
     pub(crate) edge_spacer_taffy_nodes: Map<EdgeId<'static>, EdgeSpacerTaffyNodes>,
-    /// Number of spacers belonging to a *jogging* (non-direct) edge.
-    ///
-    /// Only these edges draw a return jog below the label that must be
-    /// staggered to a distinct depth, so this -- not the total spacer count --
-    /// sizes the text-content row's bottom margin. Direct-curvature edges are
-    /// drawn as a direct curve and never jog, so they are excluded.
-    pub(crate) jog_spacer_count: usize,
 }
 
 // === EdgeSpacerBuilder === //
@@ -135,7 +126,9 @@ impl EdgeSpacerBuilder {
     ///
     /// Edges drawn with a direct curvature ([`EdgeCurvature::is_direct`])
     /// bypass spacers, so their spacer nodes collapse to zero size and
-    /// reserve no layout space. All other edges use [`EDGE_SPACER_LENGTH`].
+    /// reserve no layout space. All other edges use
+    /// [`RenderOptions::edge_grid_size`], so that neighbouring spacers are at
+    /// least one edge grid column apart.
     ///
     /// The curvature is selected per edge based on whether the edge is an
     /// interaction edge ([`RenderOptions::interaction_edge_curvature`]) or a
@@ -165,7 +158,7 @@ impl EdgeSpacerBuilder {
         if edge_curvature.is_direct() {
             0.0
         } else {
-            EDGE_SPACER_LENGTH
+            render_options.edge_grid_size_effective()
         }
     }
 
@@ -376,7 +369,6 @@ impl EdgeSpacerBuilder {
             return TextContentSpacersBuilt {
                 spacer_taffy_node_ids: Vec::new(),
                 edge_spacer_taffy_nodes: Map::new(),
-                jog_spacer_count: 0,
             };
         }
 
@@ -407,7 +399,6 @@ impl EdgeSpacerBuilder {
             return TextContentSpacersBuilt {
                 spacer_taffy_node_ids: Vec::new(),
                 edge_spacer_taffy_nodes: Map::new(),
-                jog_spacer_count: 0,
             };
         }
 
@@ -424,7 +415,6 @@ impl EdgeSpacerBuilder {
 
         let mut text_spacer_taffy_node_ids: Vec<taffy::NodeId> = Vec::new();
         let mut edge_spacer_taffy_nodes: Map<EdgeId<'static>, EdgeSpacerTaffyNodes> = Map::new();
-        let mut jog_spacer_count = 0usize;
 
         // Order edges so their text spacers are appended in the same
         // left-to-right order as their rank spacers / to-face contacts.
@@ -546,14 +536,6 @@ impl EdgeSpacerBuilder {
                     )
                     .expect("Expected to create text-content spacer leaf node.");
 
-                // Direct-curvature edges create a zero-length spacer (kept to
-                // preserve the row's x-layout) but never draw a staggered jog,
-                // so they do not count toward the margin that reserves jog
-                // room.
-                if edge_spacer_length > 0.0 {
-                    jog_spacer_count += 1;
-                }
-
                 text_spacer_taffy_node_ids.push(spacer_taffy_node_id);
                 edge_spacer_taffy_nodes
                     .entry(edge_id)
@@ -565,7 +547,6 @@ impl EdgeSpacerBuilder {
         TextContentSpacersBuilt {
             spacer_taffy_node_ids: text_spacer_taffy_node_ids,
             edge_spacer_taffy_nodes,
-            jog_spacer_count,
         }
     }
 
