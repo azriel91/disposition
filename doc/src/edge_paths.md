@@ -248,7 +248,7 @@ For edges routed through an edge grid, `from_protrusion` and `to_protrusion` are
 
 The calculator applies these steps:
 
-1. Same rank edges that pass through spacers protrude far enough to clear the arrow head (`same_rank_edge_protrusions_write`).
+1. Same rank edges protrude far enough at the `to` node to clear the arrow head, including edges between adjacent siblings. Edges that pass through spacers also protrude at the `from` node (`same_rank_edge_protrusions_write`).
 2. Endpoints inside containers protrude far enough to clear the sibling nodes of their divergent ancestor, staggered `MIN_PROTRUSION_PX` apart (`protrusions_adjust_for_divergent_siblings`).
 3. A symmetric pair of edges whose bends cross is nested (`protrusions_nest_symmetric_pair_bends`).
 4. Cycle edges get one depth for both ends, stacked from `TO_PROTRUSION_MIN_PX` (`protrusions_assign_cycle_edges`).

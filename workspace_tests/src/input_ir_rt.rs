@@ -151,6 +151,9 @@ pub(crate) const INPUT_DIAGRAM_0061_SAME_RANK_DESC_CONTAINERS_MULTIPLE_OVERLAPPI
 pub(crate) const INPUT_DIAGRAM_0062_EDGES_FROM_HIGHER_RANK_TO_LOWER_RANK: &str =
     include_str!("input_diagram/0062_edges_from_higher_rank_to_lower_rank.yaml");
 
+pub(crate) const INPUT_DIAGRAM_0063_EDGES_BETWEEN_ADJACENT_SAME_RANK_NODES: &str =
+    include_str!("input_diagram/0063_edges_between_adjacent_same_rank_nodes.yaml");
+
 mod diagram_generator;
 mod input_diagram_merger;
 mod input_to_ir_diagram_mapper;

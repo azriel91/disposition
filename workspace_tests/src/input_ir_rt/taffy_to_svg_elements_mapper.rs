@@ -3,7 +3,10 @@ use disposition::{
     input_model::InputDiagram,
     ir_model::{edge::EdgeId, IrDiagram},
     model_common::{
-        edge::{ARC_RADIUS, MAX_GAP_FRACTION, MIN_PROTRUSION_PX, TO_PROTRUSION_MIN_PX},
+        edge::{
+            ARC_RADIUS, ARROW_HEAD_LENGTH, MAX_GAP_FRACTION, MIN_PROTRUSION_PX,
+            TO_PROTRUSION_MIN_PX,
+        },
         id, Id, Map, ProcessRenderCollapse,
     },
     svg_model::{SvgEdgeInfo, SvgElements},
@@ -65,6 +68,7 @@ use crate::input_ir_rt::{
     INPUT_DIAGRAM_0060_SAME_RANK_DESC_CONTAINER_GLOBAL_VS_LOCAL_SIBLING_INDEX,
     INPUT_DIAGRAM_0061_SAME_RANK_DESC_CONTAINERS_MULTIPLE_OVERLAPPING,
     INPUT_DIAGRAM_0062_EDGES_FROM_HIGHER_RANK_TO_LOWER_RANK,
+    INPUT_DIAGRAM_0063_EDGES_BETWEEN_ADJACENT_SAME_RANK_NODES,
 };
 
 /// Helper: build `SvgElements` from the example IR fixture.
@@ -1707,7 +1711,7 @@ fn build_svg_elements_from_process_step_nodes_cyclic_edge(
 /// The wrapping edge `tag_c -> tag_a` (positions 2 and 0, diff = 2) triggers
 /// cycle routing.
 #[test]
-fn test_tag_node_edges_protrusion_is_zero() {
+fn test_tag_node_edges_adjacent_protrusion_only_clears_arrow_head() {
     for svg_elements in build_svg_elements_from_tag_nodes_cyclic_edge() {
         // tag_a -> tag_b
         let edge_tag_a_b = svg_elements
@@ -1738,11 +1742,9 @@ fn test_tag_node_edges_protrusion_is_zero() {
             edge_tag_a_b.to_node_id,
             edge_tag_a_b.ortho_protrusion_params.from_protrusion,
         );
-        assert_eq!(
-            0.0,
-            edge_tag_a_b.ortho_protrusion_params.to_protrusion,
-            "Tag-node edge {:?} ({} -> {}) to_protrusion {:.2} should be 0 \
-             (direct edge)",
+        assert!(
+            edge_tag_a_b.ortho_protrusion_params.to_protrusion >= TO_PROTRUSION_MIN_PX,
+            "Tag-node edge {:?} ({} -> {}) to_protrusion {:.2} should clear the arrow head",
             edge_tag_a_b.edge_id,
             edge_tag_a_b.from_node_id,
             edge_tag_a_b.to_node_id,
@@ -1759,11 +1761,9 @@ fn test_tag_node_edges_protrusion_is_zero() {
             edge_tag_b_c.to_node_id,
             edge_tag_b_c.ortho_protrusion_params.from_protrusion,
         );
-        assert_eq!(
-            0.0,
-            edge_tag_b_c.ortho_protrusion_params.to_protrusion,
-            "Tag-node edge {:?} ({} -> {}) to_protrusion {:.2} should be 0 \
-             (direct edge)",
+        assert!(
+            edge_tag_b_c.ortho_protrusion_params.to_protrusion >= TO_PROTRUSION_MIN_PX,
+            "Tag-node edge {:?} ({} -> {}) to_protrusion {:.2} should clear the arrow head",
             edge_tag_b_c.edge_id,
             edge_tag_b_c.from_node_id,
             edge_tag_b_c.to_node_id,
@@ -2096,29 +2096,26 @@ fn build_svg_elements_from_symmetric_3_nodes() -> impl Iterator<Item = SvgElemen
     build_svg_elements_for_diagram(INPUT_DIAGRAM_0004_EDGES_SYMMETRIC_3_NODES)
 }
 
-/// For the 2-node symmetric edge diagram, edges between adjacent siblings
-/// must have zero protrusion.
+/// For the 2-node symmetric edge diagram, edges between adjacent siblings only
+/// protrude at the to-node, to clear the arrow head.
 ///
 /// `t_alice` (position 0) and `t_bob` (position 1) are adjacent siblings with
-/// the same direct parent. Adjacent siblings use normal face-selection routing
-/// (connecting the two closest `NodeFace`s) instead of clockwise cycle routing,
-/// so no protrusion is needed and both `from_protrusion` and `to_protrusion`
-/// must be exactly 0.
+/// the same direct parent, so the edges connect the two closest `NodeFace`s
+/// instead of using clockwise cycle routing.
 #[test]
-fn test_adjacent_siblings_protrusion_is_zero() {
+fn test_adjacent_siblings_protrusion_only_clears_arrow_head() {
     for svg_elements in build_svg_elements_from_symmetric_2_nodes() {
         for edge in &svg_elements.svg_edge_infos {
             assert_eq!(
                 edge.ortho_protrusion_params.from_protrusion, 0.0,
-                "Adjacent-sibling edge {:?} from_protrusion {:.2} should be 0 \
-                 (normal routing, no cycle protrusion)",
+                "Adjacent-sibling edge {:?} from_protrusion {:.2} should be 0",
                 edge.edge_id, edge.ortho_protrusion_params.from_protrusion,
             );
-            assert_eq!(
-                edge.ortho_protrusion_params.to_protrusion, 0.0,
-                "Adjacent-sibling edge {:?} to_protrusion {:.2} should be 0 \
-                 (normal routing, no cycle protrusion)",
-                edge.edge_id, edge.ortho_protrusion_params.to_protrusion,
+            assert!(
+                edge.ortho_protrusion_params.to_protrusion >= TO_PROTRUSION_MIN_PX,
+                "Adjacent-sibling edge {:?} to_protrusion {:.2} should clear the arrow head",
+                edge.edge_id,
+                edge.ortho_protrusion_params.to_protrusion,
             );
         }
     }
@@ -2209,7 +2206,7 @@ fn assert_u_turn_on_one_row(edge: &SvgEdgeInfo<'_>) {
 /// positions are `t_alice=0`, `t_bob=1`, `t_charlie=2`.
 ///
 /// Adjacent-sibling edges (`t_bob <-> t_alice`, position diff = 1) use normal
-/// routing and have zero protrusion. Non-adjacent edges (`t_alice <->
+/// routing and only protrude at the to-node. Non-adjacent edges (`t_alice <->
 /// t_charlie`, position diff = 2) are true cycle edges and must protrude by at
 /// least `MIN_PROTRUSION_PX` (3.0 px).
 #[test]
@@ -2255,10 +2252,10 @@ fn test_cycle_edges_3_nodes_symmetric_and_distinct_protrusions() {
         // Verify both ends of every U shaped edge turn on the same row.
         //
         // Edges between adjacent siblings contact their side faces, and do not
-        // protrude.
+        // have a `from_protrusion`.
         for edge in &svg_elements.svg_edge_infos {
             let params = &edge.ortho_protrusion_params;
-            if params.from_protrusion == 0.0 && params.to_protrusion == 0.0 {
+            if params.from_protrusion == 0.0 {
                 continue;
             }
             assert_u_turn_on_one_row(edge);
@@ -6500,6 +6497,49 @@ fn test_0062_push_edge_from_non_extremal_sibling_does_not_overlap_later_sibling(
                     edge.path_d,
                 );
             }
+        }
+    }
+}
+
+/// The bends of edges between adjacent same rank nodes finish before the arrow
+/// head.
+#[test]
+fn test_adjacent_same_rank_edge_bends_clear_arrow_head() {
+    let edge_ids = [
+        "edge_dep__t_a__t_b__0",
+        "edge_dep__t_a__t_b__1",
+        "edge_dep__t_b__t_c__0",
+        "edge_dep__t_b__t_c__1",
+    ];
+
+    for svg_elements in
+        build_svg_elements_for_diagram(INPUT_DIAGRAM_0063_EDGES_BETWEEN_ADJACENT_SAME_RANK_NODES)
+    {
+        for edge_id in edge_ids {
+            let edge = svg_elements
+                .svg_edge_infos
+                .iter()
+                .find(|edge_info| edge_info.edge_id.as_str() == edge_id)
+                .expect("Expected edge to exist.");
+            let (_, after_last_curve) = edge
+                .path_d
+                .rsplit_once('C')
+                .expect("Expected the edge path to have a bend.");
+            // A curve command is two control points followed by the end point.
+            let bend_end = after_last_curve
+                .split_whitespace()
+                .nth(2)
+                .and_then(path_d_last_point)
+                .expect("Expected the last curve to have an end point.");
+            let tip = path_d_last_point(&edge.path_d).expect("Expected the path to have a tip.");
+
+            let straight_length = (tip.0 - bend_end.0).abs();
+            assert!(
+                straight_length >= ARROW_HEAD_LENGTH as f32,
+                "{edge_id}'s last bend ends {straight_length:.2} px before the tip, inside \
+                 the {ARROW_HEAD_LENGTH} px arrow head; path: {}",
+                edge.path_d,
+            );
         }
     }
 }

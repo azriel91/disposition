@@ -187,17 +187,15 @@ impl OrthoProtrusionCalculator {
                             return;
                         }
                         if pass1_info.rank_from == pass1_info.rank_to {
-                            if !spacer_coordinates.is_empty() {
-                                Self::same_rank_edge_protrusions_write(
-                                    group_idx,
-                                    edge_idx,
-                                    pass1_info,
-                                    spacer_coordinates,
-                                    svg_node_info_map,
-                                    node_nesting_infos,
-                                    &mut result,
-                                );
-                            }
+                            Self::same_rank_edge_protrusions_write(
+                                group_idx,
+                                edge_idx,
+                                pass1_info,
+                                spacer_coordinates,
+                                svg_node_info_map,
+                                node_nesting_infos,
+                                &mut result,
+                            );
                             return;
                         }
                         let params = &mut result[group_idx][edge_idx];
@@ -332,12 +330,13 @@ impl OrthoProtrusionCalculator {
             });
     }
 
-    /// Sets the minimum `from_protrusion` / `to_protrusion` for a same rank,
-    /// non cycle edge that passes through spacers, e.g. through its
-    /// `edge_description_container`.
+    /// Sets the minimum protrusions for a same rank, non cycle edge, e.g. an
+    /// edge between two adjacent sibling nodes.
     ///
     /// Without a `to_protrusion`, the last bend can be drawn inside the arrow
-    /// head.
+    /// head. A `from_protrusion` is only set for edges that pass through
+    /// spacers, because a longer `from_protrusion` can stop
+    /// `protrusions_nest_symmetric_pair_bends` from uncrossing a pair of edges.
     fn same_rank_edge_protrusions_write<'id>(
         group_idx: usize,
         edge_idx: usize,
@@ -349,7 +348,9 @@ impl OrthoProtrusionCalculator {
     ) {
         let params = &mut result[group_idx][edge_idx];
 
-        if let Some(from_face) = pass1_info.from_face {
+        if let Some(from_face) = pass1_info.from_face
+            && !spacer_coordinates.is_empty()
+        {
             let from_rank_gap_px = Self::rank_gap_px(
                 pass1_info,
                 from_face,
@@ -642,8 +643,8 @@ impl OrthoProtrusionCalculator {
         for (group_idx, group) in all_pass1_groups.iter().enumerate() {
             for (edge_idx, pass1_info) in group.pass1_infos.iter().enumerate() {
                 // Same-rank non-cycle edges that share the same direct parent
-                // (adjacent siblings) use nearest-face routing with zero
-                // protrusion and do not need the divergent-sibling adjustment.
+                // (adjacent siblings) use nearest-face routing and do not
+                // need the divergent-sibling adjustment.
                 //
                 // Cross-container same-rank non-cycle edges (e.g. a nested node
                 // connecting to an adjacent sibling container or root-level
