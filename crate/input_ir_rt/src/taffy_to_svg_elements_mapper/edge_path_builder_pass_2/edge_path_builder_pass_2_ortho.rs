@@ -28,10 +28,6 @@ const ARC_RADIUS_DRAWN_MIN: f32 = 0.25;
 /// short perpendicular stub is drawn exiting/entering each node face
 /// before the main routing segment. This turns each L-shaped segment
 /// into a Z-shaped or S-shaped segment with two 90-degree turns.
-///
-/// Spacer protrusions extend the path slightly past each spacer
-/// boundary so that the routing legs do not run directly along node
-/// faces.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::taffy_to_svg_elements_mapper) struct EdgePathBuilderPass2Ortho;
 
@@ -50,9 +46,8 @@ impl EdgePathBuilderPass2Ortho {
     ///
     /// The path runs from the `from` node to the `to` node.
     ///
-    /// Spacer protrusions extend the path past each spacer boundary so
-    /// that the routing legs clear node faces. Every direction change
-    /// in the resulting path is rounded with a small arc.
+    /// Every direction change in the resulting path is rounded with a small
+    /// arc.
     ///
     /// # Example values
     ///
@@ -116,34 +111,8 @@ impl EdgePathBuilderPass2Ortho {
         }
 
         // --- Spacer waypoints (in forward order) --- //
-        for (fwd_index, spacer) in spacers.iter().enumerate() {
+        for spacer in spacers {
             let (sdx, sdy) = Self::spacer_passthrough_direction(spacer);
-
-            let spacer_prot = protrusion
-                .spacer_protrusions
-                .get(fwd_index)
-                .copied()
-                .unwrap_or_default();
-
-            // Spacer entry side (with protrusion extending past entry).
-            //
-            // The protrusion extends the path past the spacer entry
-            // against the passthrough direction, so that the routing leg
-            // that connects to this spacer does not run along a node
-            // face.
-            //
-            // Between consecutive spacers in the same rank gap, both the
-            // entry protrusion of this spacer and the exit protrusion of
-            // the previous spacer serve to keep the routing leg clear of
-            // node faces.
-            let entry_prot_x = spacer.entry_x - sdx * spacer_prot.entry_protrusion;
-            let entry_prot_y = spacer.entry_y - sdy * spacer_prot.entry_protrusion;
-
-            waypoints.push(Waypoint {
-                x: entry_prot_x,
-                y: entry_prot_y,
-                dir: (sdx, sdy),
-            });
 
             // Spacer entry (actual coordinate).
             waypoints.push(Waypoint {
@@ -156,16 +125,6 @@ impl EdgePathBuilderPass2Ortho {
             waypoints.push(Waypoint {
                 x: spacer.exit_x,
                 y: spacer.exit_y,
-                dir: (sdx, sdy),
-            });
-
-            // Spacer exit side (with protrusion extending past exit).
-            let exit_prot_x = spacer.exit_x + sdx * spacer_prot.exit_protrusion;
-            let exit_prot_y = spacer.exit_y + sdy * spacer_prot.exit_protrusion;
-
-            waypoints.push(Waypoint {
-                x: exit_prot_x,
-                y: exit_prot_y,
                 dir: (sdx, sdy),
             });
         }

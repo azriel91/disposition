@@ -7,7 +7,7 @@ use disposition_model_common::{
     entity::EntityType,
     Map, RankDir,
 };
-use disposition_svg_model::{OrthoProtrusionParams, SpacerProtrusionParams, SvgNodeInfo};
+use disposition_svg_model::{OrthoProtrusionParams, SvgNodeInfo};
 use disposition_taffy_model::{
     taffy::TaffyTree, EdgeIdToEdgeDescriptionTaffyNodes, EdgeIdToEdgeSpacerTaffyNodes, TaffyNodeCtx,
 };
@@ -183,9 +183,6 @@ impl OrthoProtrusionCalculator {
                     .zip(&group_spacer_coordinates)
                     .enumerate()
                     .for_each(|(edge_idx, (pass1_info, spacer_coordinates))| {
-                        result[group_idx][edge_idx].spacer_protrusions =
-                            vec![SpacerProtrusionParams::default(); spacer_coordinates.len()];
-
                         if pass1_info.is_cycle_edge {
                             return;
                         }

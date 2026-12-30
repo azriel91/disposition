@@ -156,14 +156,12 @@ thing_descs:
                    {To,    High, x: 56, rank_gap_px: 97} ]
     ```
   t_protrusion_params: |-
-    **Output of protrusion calc.** `from_protrusion`, `to_protrusion`, and
-    per-spacer entry/exit protrusions.
+    **Output of protrusion calc.** `from_protrusion` and `to_protrusion`.
 
     ```yaml
     a_c__0:
       from_protrusion: 11.0
       to_protrusion:   11.0          # floored to TO_PROTRUSION_MIN_PX
-      spacer_protrusions: [ { entry: 3.0, exit: 3.0 } ]
     ```
 
   t_svg_path: |-

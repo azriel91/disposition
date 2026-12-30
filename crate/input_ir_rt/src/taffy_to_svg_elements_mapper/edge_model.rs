@@ -216,8 +216,8 @@ pub(super) struct EdgePathInfo<'edge, 'id> {
     pub(super) preceding_travel: f64,
     /// Orthogonal protrusion parameters used when building this edge's path.
     ///
-    /// Contains the computed from/to protrusion lengths and per-spacer
-    /// protrusion depths. Zero for non-orthogonal (curved) edges.
+    /// Contains the computed from/to protrusion lengths. Zero for
+    /// non-orthogonal (curved) edges.
     pub(super) ortho_protrusion_params: OrthoProtrusionParams,
 }
 

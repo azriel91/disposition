@@ -60,9 +60,8 @@ pub struct SvgEdgeInfo<'id> {
     pub tooltip: String,
     /// Orthogonal protrusion parameters computed for this edge.
     ///
-    /// Contains the from/to protrusion lengths and per-spacer protrusion
-    /// depths used when building the edge's orthogonal path. Zero for
-    /// non-orthogonal (curved) edges.
+    /// Contains the from/to protrusion lengths used when building the edge's
+    /// orthogonal path. Zero for non-orthogonal (curved) edges.
     ///
     /// Example value: `OrthoProtrusionParams { from_protrusion: 12.0,
     /// to_protrusion: 8.0, .. }`
