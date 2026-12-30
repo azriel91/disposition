@@ -97,14 +97,25 @@ the exception when the divergent ancestors share a rank.
 
 An orthogonal edge that leaves and enters the same face of two same-rank nodes, e.g. `Top` and
 `Top`, turns in the gap beside the rank. The `edge_description_container` of a U-shaped edge is
-interleaved between rank containers in that gap, and centred across the gap.
-
-The container is placed on the side of the gap's `EdgeGridRouter` that is away from the nodes, so
-the edge's legs to the nodes don't cross the description. The edge path is not threaded through the
-box. The path runs alongside the box on its edge grid row.
+interleaved between rank containers in that gap, and stacks its boxes along the rank axis, so that
+`taffy` reserves space for each box.
 
 A self loop's description is placed the same way, for every edge curvature. The divergent ancestor
 at both ends of a self loop is the looping node.
+
+The boxes are positioned after layout by `EdgeGridDescPlacer`, as part of orthogonal edge routing.
+Along the rank axis, the rows and boxes in a gap are stacked in this order:
+
+1. Rows of U-shaped edges from the rank before the gap.
+2. Rows of edges between ranks, or description boxes.
+3. Rows of U-shaped edges from the rank after the gap.
+
+No U-shaped edge's leg reaches a box, because every box is past the row that the edge turns on.
+The edge path is not threaded through the box.
+
+Along the cross axis, each box is centred on its edge's turn. The box is moved when an edge between
+ranks passes through that position, and stays centred when the box's container is too narrow to
+move clear of the edge.
 
 The rest of this section describes edges that pass between two same-rank nodes, and other edges that
 are not orthogonal.

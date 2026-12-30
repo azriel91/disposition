@@ -72,6 +72,7 @@ use crate::input_ir_rt::{
     INPUT_DIAGRAM_0064_U_SHAPED_EDGES_WITH_EDGE_DESCRIPTION,
     INPUT_DIAGRAM_0065_U_SHAPED_EDGE_WITH_DESCRIPTION,
     INPUT_DIAGRAM_0066_SELF_LOOPS_WITH_EDGE_DESCRIPTIONS,
+    INPUT_DIAGRAM_0067_U_SHAPED_EDGE_DESCRIPTIONS_FROM_ADJACENT_RANKS,
 };
 
 /// Helper: build `SvgElements` from the example IR fixture.
@@ -6589,7 +6590,7 @@ fn test_u_shaped_edges_avoid_nodes_when_another_edge_has_a_description() {
 /// path does not cross a node or the description.
 #[test]
 fn test_u_shaped_edge_description_is_beside_the_turn() {
-    const DESCRIPTION_DISTANCE_MAX: f32 = 32.0;
+    const DESCRIPTION_DISTANCE_MAX: f32 = 8.0;
     let edge_id = "edge_dep__t_a__t_c__0";
 
     for rank_dir in [
@@ -6666,6 +6667,22 @@ fn test_u_shaped_edge_description_is_beside_the_turn() {
                  at {description_rect:?}; path: {}",
                 edge.path_d,
             );
+
+            // The description is centred on the stretch between the two nodes.
+            let is_vertical = matches!(rank_dir, "top_to_bottom" | "bottom_to_top");
+            let (start, end) = (points[0], points[points.len() - 1]);
+            let (contact_from, contact_to, description_middle) = if is_vertical {
+                (start.0, end.0, description.x + description.width / 2.0)
+            } else {
+                (start.1, end.1, description.y + description.height / 2.0)
+            };
+            let turn_middle = (contact_from + contact_to) / 2.0;
+            assert!(
+                (description_middle - turn_middle).abs() < 1.0,
+                "{rank_dir}: the description of {edge_id} is centred at \
+                 {description_middle}, and the turn at {turn_middle}; path: {}",
+                edge.path_d,
+            );
         }
     }
 }
@@ -6709,6 +6726,25 @@ fn test_self_loop_description_is_drawn_clear_of_the_path() {
                     (max.0.max(point.0), max.1.max(point.1))
                 });
 
+                let node = svg_elements
+                    .svg_node_infos
+                    .iter()
+                    .find(|node_info| node_info.node_id == edge.from_node_id)
+                    .expect("Expected the looping node to exist.");
+                let is_vertical = matches!(rank_dir, "top_to_bottom" | "bottom_to_top");
+                let is_beside_node = if is_vertical {
+                    description.x < node.x + node.width
+                        && description.x + description.width > node.x
+                } else {
+                    description.y < node.y + node.height_collapsed
+                        && description.y + description.height > node.y
+                };
+                assert!(
+                    is_beside_node,
+                    "{rank_dir}: the description of {edge_id} at ({}, {}) is not beside its node",
+                    description.x, description.y,
+                );
+
                 let is_clear = x_max <= description.x
                     || x_min >= description.x + description.width
                     || y_max <= description.y
@@ -6723,6 +6759,61 @@ fn test_self_loop_description_is_drawn_clear_of_the_path() {
                     description.height,
                     edge.path_d,
                 );
+            }
+        }
+    }
+}
+
+/// The legs of one rank's U shaped edges don't cross the description of another
+/// rank's U shaped edge in the same gap.
+#[test]
+fn test_u_shaped_edge_descriptions_from_adjacent_ranks_are_not_crossed() {
+    for rank_dir in [
+        "top_to_bottom",
+        "bottom_to_top",
+        "left_to_right",
+        "right_to_left",
+    ] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0067_U_SHAPED_EDGE_DESCRIPTIONS_FROM_ADJACENT_RANKS}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            assert_eq!(2, svg_elements.edge_description_infos.len());
+            // Edges to the next rank have to pass through the gap, and are not
+            // checked.
+            let u_shaped_edges = svg_elements.svg_edge_infos.iter().filter(|edge_info| {
+                [
+                    "edge_dep__t_c__t_a__0",
+                    "edge_dep__t_d__t_f__0",
+                    "edge_dep__t_f__t_d__0",
+                ]
+                .contains(&edge_info.edge_id.as_str())
+            });
+            for description in &svg_elements.edge_description_infos {
+                for edge in u_shaped_edges.clone() {
+                    let points = parse_path_endpoints(&edge.path_d);
+                    let is_crossed = points.windows(2).any(|segment| {
+                        let (start, end) = (segment[0], segment[1]);
+                        // Segments may touch the faces.
+                        start.0.min(end.0) < description.x + description.width - 1.0
+                            && start.0.max(end.0) > description.x + 1.0
+                            && start.1.min(end.1) < description.y + description.height - 1.0
+                            && start.1.max(end.1) > description.y + 1.0
+                    });
+                    assert!(
+                        !is_crossed,
+                        "{rank_dir}: {} crosses the description of {} at ({}, {}) of size \
+                         {} x {}; path: {}",
+                        edge.edge_id.as_str(),
+                        description.edge_id.as_str(),
+                        description.x,
+                        description.y,
+                        description.width,
+                        description.height,
+                        edge.path_d,
+                    );
+                }
             }
         }
     }

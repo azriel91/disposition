@@ -6,6 +6,8 @@ const SEPARATE_PASSES_MAX: usize = 16;
 /// Columns that one edge travels along.
 #[derive(Clone, Debug)]
 pub(super) struct EdgeGridColumns {
+    /// ID of the edge, e.g. `"edge_dep_a__b__0"`.
+    pub(super) edge_id: String,
     /// Cross axis coordinate of the `from` contact, each spacer, and the `to`
     /// contact.
     pub(super) columns: Vec<f32>,

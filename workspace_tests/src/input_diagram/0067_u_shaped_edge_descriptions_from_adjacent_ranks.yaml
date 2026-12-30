@@ -1,0 +1,43 @@
+# U shaped edges from two adjacent ranks turn in the same gap, and each has an
+# edge description.
+#
+# `t_a`, `t_b`, `t_c` are in one rank, and `edge_dep__t_c__t_a__0` turns below
+# them. `t_d`, `t_e`, `t_f` are in the next rank, and `edge_dep__t_d__t_f__0`
+# turns above them.
+things:
+  t_a: {}
+  t_b: {}
+  t_c: {}
+  t_d: {}
+  t_e: {}
+  t_f: {}
+
+thing_dependencies:
+  edge_dep__t_a__t_b:
+    kind: sequence
+    things: [t_a, t_b]
+  edge_dep__t_b__t_c:
+    kind: sequence
+    things: [t_b, t_c]
+  edge_dep__t_c__t_a:
+    kind: sequence
+    things: [t_c, t_a]
+  edge_dep__t_a__t_d:
+    kind: sequence
+    things: [t_a, t_d]
+  edge_dep__t_d__t_e:
+    kind: sequence
+    things: [t_d, t_e]
+  edge_dep__t_e__t_f:
+    kind: sequence
+    things: [t_e, t_f]
+  edge_dep__t_f__t_d:
+    kind: sequence
+    things: [t_f, t_d]
+  edge_dep__t_d__t_f:
+    kind: sequence
+    things: [t_d, t_f]
+
+edge_descs:
+  edge_dep__t_c__t_a__0: "turns below the first rank"
+  edge_dep__t_d__t_f__0: "turns above the second rank"

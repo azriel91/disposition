@@ -14,8 +14,9 @@ use disposition_svg_model::{
     EdgeRoutingDiagnostics, OrthoProtrusionParams, SvgEdgeInfo, SvgNodeInfo,
 };
 use disposition_taffy_model::{
-    taffy::TaffyTree, EdgeGridRouterTaffyNode, EdgeIdToEdgeDescriptionTaffyNodes,
-    EdgeIdToEdgeLabelTaffyNodeIds, EdgeIdToEdgeSpacerTaffyNodes, TaffyNodeCtx,
+    taffy::TaffyTree, EdgeDescPlacement, EdgeGridRouterTaffyNode,
+    EdgeIdToEdgeDescriptionTaffyNodes, EdgeIdToEdgeLabelTaffyNodeIds, EdgeIdToEdgeSpacerTaffyNodes,
+    TaffyNodeCtx,
 };
 use kurbo::Shape;
 
@@ -26,7 +27,9 @@ use crate::{
     input_to_ir_diagram_mapper::tailwind_focus_mode::TailwindFocusMode,
     taffy_to_svg_elements_mapper::{
         edge_face_contact_tracker::{EdgeFaceContactTracker, CONTACT_GAP_MIN_PX},
-        edge_grid_router::{EdgeGridEdge, EdgeGridRoute, EdgeGridRouter},
+        edge_grid_router::{
+            EdgeGridDesc, EdgeGridEdge, EdgeGridRoute, EdgeGridRouter, EdgeGridRouting,
+        },
         edge_halo_outline_calculator::{EdgeHaloOutlineCalculator, EdgeHaloOutlineRails},
         edge_model::{
             EdgeAnimationParams, EdgeContactPointOffsets, EdgeHaloWindow, EdgePathInfo, EdgeType,
@@ -57,6 +60,17 @@ pub(super) struct SvgEdgeInfosBuilt<'id> {
     pub(super) svg_edge_infos: Vec<SvgEdgeInfo<'id>>,
     /// Diagnostic snapshot of the pass-1, offset, and protrusion values.
     pub(super) edge_routing_diagnostics: EdgeRoutingDiagnostics<'id>,
+    /// Top left `(x, y)` of each description box that is placed beside its
+    /// edge after routing, instead of where `taffy` laid it out.
+    pub(super) edge_description_positions: Map<EdgeId<'id>, AbsoluteCoordinates>,
+}
+
+/// Results of routing the orthogonal edges.
+struct EdgeGridRoutesByGroup<'id> {
+    /// Route of each edge, indexed by edge group, then by edge.
+    routes_by_group: Vec<Vec<Option<EdgeGridRoute>>>,
+    /// Top left `(x, y)` of each description box beside a U shaped edge.
+    desc_positions: Map<EdgeId<'id>, AbsoluteCoordinates>,
 }
 
 impl SvgEdgeInfosBuilder {
@@ -244,7 +258,10 @@ impl SvgEdgeInfosBuilder {
         );
 
         // === Route orthogonal edges through the edge grids === //
-        let edge_grid_routes = Self::edge_grid_routes_compute(
+        let EdgeGridRoutesByGroup {
+            routes_by_group: edge_grid_routes,
+            desc_positions: edge_description_positions,
+        } = Self::edge_grid_routes_compute(
             ir_diagram,
             &all_pass1_groups,
             &face_offsets_by_node_face,
@@ -528,6 +545,7 @@ impl SvgEdgeInfosBuilder {
         SvgEdgeInfosBuilt {
             svg_edge_infos,
             edge_routing_diagnostics,
+            edge_description_positions,
         }
     }
 
@@ -1665,7 +1683,7 @@ impl SvgEdgeInfosBuilder {
         edge_spacer_taffy_nodes: &EdgeIdToEdgeSpacerTaffyNodes<'id>,
         edge_description_taffy_nodes: &EdgeIdToEdgeDescriptionTaffyNodes<'id>,
         edge_grid_router_taffy_nodes: &[EdgeGridRouterTaffyNode<'id>],
-    ) -> Vec<Vec<Option<EdgeGridRoute>>> {
+    ) -> EdgeGridRoutesByGroup<'id> {
         let render_options = &ir_diagram.render_options;
         let rank_dir = render_options.rank_dir;
 
@@ -1748,12 +1766,22 @@ impl SvgEdgeInfosBuilder {
                 })
                 .unzip();
 
+        let edge_grid_descs = Self::edge_grid_descs(
+            all_pass1_groups,
+            face_offsets_by_node_face,
+            svg_node_info_map,
+            edge_description_taffy_nodes,
+        );
         let edge_grid_size = render_options.edge_grid_size_effective();
-        let edge_grid_routes = EdgeGridRouter::route(
+        let EdgeGridRouting {
+            routes: edge_grid_routes,
+            desc_positions,
+        } = EdgeGridRouter::route(
             rank_dir,
             edge_grid_size,
             &edge_grid_edges,
             edge_grid_router_taffy_nodes,
+            &edge_grid_descs,
             taffy_tree,
         );
 
@@ -1767,7 +1795,59 @@ impl SvgEdgeInfosBuilder {
             },
         );
 
-        routes_by_group
+        EdgeGridRoutesByGroup {
+            routes_by_group,
+            desc_positions,
+        }
+    }
+
+    /// Returns the descriptions to be placed beside the turns of U shaped
+    /// edges.
+    fn edge_grid_descs<'id>(
+        all_pass1_groups: &[EdgeGroupPass1<'_, 'id>],
+        face_offsets_by_node_face: &NodeIdAndFaceToContactPointOffsets<'id>,
+        svg_node_info_map: &SvgNodeInfoByNodeId<'_, 'id>,
+        edge_description_taffy_nodes: &EdgeIdToEdgeDescriptionTaffyNodes<'id>,
+    ) -> Vec<EdgeGridDesc<'id>> {
+        all_pass1_groups
+            .iter()
+            .flat_map(|group| {
+                group
+                    .pass1_infos
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(edge_index, pass1_info)| {
+                        let desc_taffy_nodes =
+                            edge_description_taffy_nodes.get(&pass1_info.edge_id)?;
+                        if desc_taffy_nodes.placement != EdgeDescPlacement::BesideUTurn {
+                            return None;
+                        }
+                        let (from_face, to_face) = pass1_info.from_face.zip(pass1_info.to_face)?;
+                        let from_info = *svg_node_info_map.get(&pass1_info.edge.from)?;
+                        let to_info = *svg_node_info_map.get(&pass1_info.edge.to)?;
+                        let face_offset = Self::edge_face_offset(
+                            pass1_info,
+                            group.from_slot_indices[edge_index],
+                            group.to_slot_indices[edge_index],
+                            face_offsets_by_node_face,
+                        );
+                        let (start, end) = EdgePathBuilderPass2::contact_points(
+                            from_info,
+                            to_info,
+                            from_face,
+                            to_face,
+                            face_offset,
+                        );
+
+                        Some(EdgeGridDesc {
+                            edge_id: pass1_info.edge_id.clone(),
+                            taffy_node_id: desc_taffy_nodes.description_taffy_node_id,
+                            start,
+                            end,
+                        })
+                    })
+            })
+            .collect()
     }
 
     /// Returns the range of cross axis coordinates that a contact may move

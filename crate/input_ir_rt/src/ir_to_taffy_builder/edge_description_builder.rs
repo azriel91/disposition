@@ -7,7 +7,7 @@ use disposition_ir_model::{
 };
 use disposition_model_common::{edge::EdgeGroupId, Id, Map, RankDir};
 use disposition_taffy_model::{
-    taffy::{self, style::FlexDirection, AlignSelf, JustifyContent, Rect, Style, TaffyTree},
+    taffy::{self, style::FlexDirection, AlignItems, AlignSelf, Rect, Style, TaffyTree},
     DiagramLod, EdgeDescPlacement, EdgeDescriptionCtx, EdgeDescriptionTaffyNodes, TaffyNodeCtx,
     TEXT_FONT_SIZE,
 };
@@ -399,10 +399,12 @@ impl EdgeDescriptionBuilder {
                     flex_direction_invert(container_style.flex_direction);
             }
             EdgeDescPlacement::BesideUTurn => {
-                // Stretch across the gap, so that the descriptions are centred
-                // in the gap.
+                // Each box is stacked along the rank axis, so that each box can
+                // be moved along the cross axis beside its edge after routing.
+                container_style.flex_direction =
+                    flex_direction_invert(container_style.flex_direction);
                 container_style.align_self = Some(AlignSelf::STRETCH);
-                container_style.justify_content = JustifyContent::CENTER;
+                container_style.align_items = AlignItems::CENTER;
             }
         }
         // Remove `Reverse` from `flex_direction` to avoid crossing edges.

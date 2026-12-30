@@ -298,6 +298,7 @@ impl TaffyToSvgElementsMapper {
         let SvgEdgeInfosBuilt {
             mut svg_edge_infos,
             edge_routing_diagnostics,
+            edge_description_positions,
         } = SvgEdgeInfosBuilder::build(
             ir_diagram,
             &svg_node_info_map,
@@ -348,6 +349,7 @@ impl TaffyToSvgElementsMapper {
             edge_description_taffy_nodes,
             edge_description_highlighted_spans,
             edge_description_image_spans,
+            &edge_description_positions,
         );
 
         let svg_elements = SvgElements::new(
