@@ -1,8 +1,8 @@
 use disposition_ir_model::{edge::EdgeId, node::NodeRank};
 use disposition_model_common::RankDir;
 use disposition_taffy_model::{
-    taffy::TaffyTree, EdgeIdToEdgeDescriptionTaffyNodes, EdgeIdToEdgeSpacerTaffyNodes,
-    EdgeSpacerCtx, EdgeSpacerTaffyNodes, TaffyNodeCtx,
+    taffy::TaffyTree, EdgeDescPlacement, EdgeIdToEdgeDescriptionTaffyNodes,
+    EdgeIdToEdgeSpacerTaffyNodes, EdgeSpacerCtx, EdgeSpacerTaffyNodes, TaffyNodeCtx,
 };
 
 use crate::taffy_to_svg_elements_mapper::{
@@ -153,7 +153,8 @@ impl SpacerCoordinatesResolver {
     /// absolute rect (not a decoupled spacer leaf).
     ///
     /// Returns `None` when the edge has no description (absent from
-    /// `edge_description_taffy_nodes`) or its layout cannot be resolved.
+    /// `edge_description_taffy_nodes`), its layout cannot be resolved, or its
+    /// box is `EdgeDescPlacement::BesideUTurn`.
     ///
     /// Unlike every other spacer kind, this waypoint applies
     /// **unconditionally**, regardless of `EdgeCurvature::is_direct()`: it is
@@ -163,7 +164,7 @@ impl SpacerCoordinatesResolver {
     /// the `DirectStraight`/`DirectCurved` arms consult directly since they
     /// otherwise ignore `resolve`'s output entirely.
     ///
-    /// For a **cross-rank** edge (`EdgeDescriptionTaffyNodes::is_cross_rank`),
+    /// For a **cross-rank** edge (`EdgeDescPlacement::BetweenRanks`),
     /// the description box sits directly on the rank corridor between the
     /// edge's divergent ancestors, so it is threaded *through* via
     /// `EdgeSpacerCoordinatesCalculator::calculate_description_thread`. For a
@@ -177,8 +178,8 @@ impl SpacerCoordinatesResolver {
     /// `edge_id = "edge_dep_client_server__0"`, with that edge's
     /// `description_taffy_node_id` resolving to the post-layout rect `x=200,
     /// y=60, width=80, height=24` under `rank_dir: TopToBottom`,
-    /// `sibling_index_from_cmp_to: Ordering::Less`, `is_cross_rank: true` --
-    /// returns `Some(SpacerCoordinates { entry_x: 200.0, entry_y: 60.0,
+    /// `sibling_index_from_cmp_to: Ordering::Less`, `placement: BetweenRanks`
+    /// -- returns `Some(SpacerCoordinates { entry_x: 200.0, entry_y: 60.0,
     /// exit_x: 200.0, exit_y: 84.0 })`.
     pub fn description_contact_resolve<'id>(
         rank_dir: RankDir,
@@ -188,22 +189,27 @@ impl SpacerCoordinatesResolver {
         interaction_edge_halo_stroke_width: f32,
     ) -> Option<SpacerCoordinates> {
         let edge_description_taffy_nodes = edge_description_taffy_nodes.get(edge_id)?;
-        if edge_description_taffy_nodes.is_cross_rank {
-            EdgeSpacerCoordinatesCalculator::calculate_description_thread(
-                rank_dir,
-                taffy_tree,
-                edge_description_taffy_nodes.description_taffy_node_id,
-                edge_description_taffy_nodes.sibling_index_from_cmp_to,
-                interaction_edge_halo_stroke_width,
-            )
-        } else {
-            EdgeSpacerCoordinatesCalculator::calculate_description_thread_same_rank(
-                rank_dir,
-                taffy_tree,
-                edge_description_taffy_nodes.description_taffy_node_id,
-                edge_description_taffy_nodes.sibling_index_from_cmp_to,
-                interaction_edge_halo_stroke_width,
-            )
+        match edge_description_taffy_nodes.placement {
+            EdgeDescPlacement::BetweenRanks => {
+                EdgeSpacerCoordinatesCalculator::calculate_description_thread(
+                    rank_dir,
+                    taffy_tree,
+                    edge_description_taffy_nodes.description_taffy_node_id,
+                    edge_description_taffy_nodes.sibling_index_from_cmp_to,
+                    interaction_edge_halo_stroke_width,
+                )
+            }
+            EdgeDescPlacement::BetweenSiblings => {
+                EdgeSpacerCoordinatesCalculator::calculate_description_thread_same_rank(
+                    rank_dir,
+                    taffy_tree,
+                    edge_description_taffy_nodes.description_taffy_node_id,
+                    edge_description_taffy_nodes.sibling_index_from_cmp_to,
+                    interaction_edge_halo_stroke_width,
+                )
+            }
+            // The edge is routed past the box on an edge grid row.
+            EdgeDescPlacement::BesideUTurn => None,
         }
     }
 

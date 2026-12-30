@@ -93,6 +93,21 @@ the exception when the divergent ancestors share a rank.
 
 ## Same-Rank (Cycle Edge) Placement
 
+### U-Shaped Edges
+
+An orthogonal edge that leaves and enters the same face of two same-rank nodes, e.g. `Top` and
+`Top`, turns in the gap beside the rank. The `edge_description_container` of a U-shaped edge is
+interleaved between rank containers in that gap, and centred across the gap.
+
+The container is placed on the side of the gap's `EdgeGridRouter` that is away from the nodes, so
+the edge's legs to the nodes don't cross the description. The edge path is not threaded through the
+box. The path runs alongside the box on its edge grid row.
+
+The rest of this section describes edges that pass between two same-rank nodes, and edges that are
+not orthogonal.
+
+### Edges Between Siblings
+
 When an edge's divergent ancestors share a rank -- a cycle edge, e.g. a
 `cyclic` dependency group, or any edge (dependency or interaction) between two
 nodes that a dependency cycle placed on the same rank -- there is no gap
@@ -166,9 +181,8 @@ cross-rank edges.
 ## Description Contact Waypoint
 
 `description_contact_resolve` branches on
-`EdgeDescriptionTaffyNodes::is_cross_rank` (`true` for
-`EdgeDescPosition::BetweenRanks`, `false` for `EdgeDescPosition::SameRank`).
-In both cases, the description box sits directly *on* the connection between
+`EdgeDescriptionTaffyNodes::placement`. An `EdgeDescPlacement::BesideUTurn` box does not have a
+waypoint. For `BetweenRanks` and `BetweenSiblings`, the description box sits directly *on* the connection between
 the edge's two divergent ancestors -- between ranks for a cross-rank edge, or
 directly between the two same-ranked siblings for a same-rank (cycle) edge --
 so in both cases the path threads *through* the box (`entry != exit`), the

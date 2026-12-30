@@ -7,18 +7,22 @@ use disposition_ir_model::{
 };
 use disposition_model_common::{edge::EdgeGroupId, Id, Map, RankDir};
 use disposition_taffy_model::{
-    taffy::{self, style::FlexDirection, AlignSelf, Rect, Style, TaffyTree},
-    DiagramLod, EdgeDescriptionCtx, EdgeDescriptionTaffyNodes, TaffyNodeCtx, TEXT_FONT_SIZE,
+    taffy::{self, style::FlexDirection, AlignSelf, JustifyContent, Rect, Style, TaffyTree},
+    DiagramLod, EdgeDescPlacement, EdgeDescriptionCtx, EdgeDescriptionTaffyNodes, TaffyNodeCtx,
+    TEXT_FONT_SIZE,
 };
 use taffy::LengthPercentageAuto;
 
-use crate::{taffy_to_svg_elements_mapper::EdgeSpacerCoordinatesCalculator, EdgeIdGenerator};
+use crate::{
+    edge_face_assigner::EdgeFaceAssigner,
+    taffy_to_svg_elements_mapper::EdgeSpacerCoordinatesCalculator, EdgeIdGenerator,
+};
 
 use crate::md_text::md_blocks_parser::MdBlocksParser;
 
 use super::{
-    edge_spacer_builder::LcaDepthCalculator, md_node_builder::MdNodeBuilder,
-    rank_and_sibling_index_middle::RankAndSiblingIndexMiddle,
+    edge_grid_router_builder::EdgeGridRouterBuilder, edge_spacer_builder::LcaDepthCalculator,
+    md_node_builder::MdNodeBuilder, rank_and_sibling_index_middle::RankAndSiblingIndexMiddle,
     rank_sibling_inserter::RankSiblingInserter, taffy_build_ctx::TaffyBuildCtx,
     taffy_container_builder::flex_direction_invert,
 };
@@ -27,11 +31,13 @@ use self::{
     edge_desc_position::EdgeDescPosition,
     edge_id_and_taffy_description_node::EdgeIdAndTaffyDescriptionNode,
     sibling_index_middle_and_edge_id::SiblingIndexMiddleAndEdgeId,
+    u_turn_desc_position::UTurnDescPosition,
 };
 
 mod edge_desc_position;
 mod edge_id_and_taffy_description_node;
 mod sibling_index_middle_and_edge_id;
+mod u_turn_desc_position;
 
 /// Builds `edge_description_container` and `edge_description` leaf taffy nodes
 /// for all described edges at a single LCA level.
@@ -66,6 +72,9 @@ impl EdgeDescriptionBuilder {
     /// `EdgeSpacerBuilder` places same-level cross-rank spacers. This
     /// requires mutable access to the same `rank_to_taffy_ids` map the caller
     /// passes to `EdgeSpacerBuilder::build`.
+    ///
+    /// Orthogonal U shaped edges are an exception. Their container is
+    /// interleaved between rank containers, in the gap where the edge turns.
     pub(crate) fn build(
         ctx: TaffyBuildCtx<'_>,
         taffy_tree: &mut TaffyTree<TaffyNodeCtx>,
@@ -104,6 +113,11 @@ impl EdgeDescriptionBuilder {
             RankAndSiblingIndexMiddle,
             BTreeMap<SiblingIndexMiddleAndEdgeId, EdgeIdAndTaffyDescriptionNode>,
         > = BTreeMap::new();
+        let mut u_turn_to_sorted_descriptions: BTreeMap<
+            UTurnDescPosition,
+            BTreeMap<SiblingIndexMiddleAndEdgeId, EdgeIdAndTaffyDescriptionNode>,
+        > = BTreeMap::new();
+        let ranks = rank_to_taffy_ids.keys().copied().collect::<Vec<_>>();
 
         edge_groups.iter().for_each(|(edge_group_id, edge_group)| {
             edge_group
@@ -126,6 +140,7 @@ impl EdgeDescriptionBuilder {
                         edge,
                         target_entity_type,
                         lca_node_id,
+                        &ranks,
                     ) {
                         let description_node = EdgeIdAndTaffyDescriptionNode {
                             edge_id,
@@ -146,6 +161,12 @@ impl EdgeDescriptionBuilder {
                                     .or_default()
                                     .insert(sort_key, description_node);
                             }
+                            EdgeDescPosition::BesideUTurn(u_turn_desc_position) => {
+                                u_turn_to_sorted_descriptions
+                                    .entry(u_turn_desc_position)
+                                    .or_default()
+                                    .insert(sort_key, description_node);
+                            }
                         }
                     }
                 });
@@ -154,23 +175,24 @@ impl EdgeDescriptionBuilder {
         // For each position create one shared container holding all description
         // leaf nodes at that position (in sort order). Then record each edge's
         // `EdgeDescriptionTaffyNodes` with the shared container.
-        let position_to_container_ids = position_to_sorted_descriptions
-            .into_iter()
-            .map(|(position, sorted)| {
-                let description_nodes: Vec<EdgeIdAndTaffyDescriptionNode> =
-                    sorted.into_values().collect();
-                let container_taffy_node_id = Self::container_from_description_nodes_build(
-                    taffy_tree,
-                    rank_container_style,
-                    ctx.char_width,
-                    description_nodes,
-                    true, // BetweenRanks: cross-rank edges.
-                    &mut edge_description_taffy_nodes,
-                );
+        let mut position_to_container_ids: BTreeMap<Option<NodeRank>, Vec<taffy::NodeId>> =
+            position_to_sorted_descriptions
+                .into_iter()
+                .map(|(position, sorted)| {
+                    let description_nodes: Vec<EdgeIdAndTaffyDescriptionNode> =
+                        sorted.into_values().collect();
+                    let container_taffy_node_id = Self::container_from_description_nodes_build(
+                        taffy_tree,
+                        rank_container_style,
+                        ctx.char_width,
+                        description_nodes,
+                        EdgeDescPlacement::BetweenRanks,
+                        &mut edge_description_taffy_nodes,
+                    );
 
-                (position, vec![container_taffy_node_id])
-            })
-            .collect();
+                    (position, vec![container_taffy_node_id])
+                })
+                .collect();
 
         // For each same-rank group, create one shared container and insert it
         // directly into the shared rank's sibling list, between the two
@@ -199,7 +221,7 @@ impl EdgeDescriptionBuilder {
                     rank_container_style,
                     ctx.char_width,
                     description_nodes,
-                    false, // SameRank: same-rank/cycle edges.
+                    EdgeDescPlacement::BetweenSiblings,
                     &mut edge_description_taffy_nodes,
                 );
 
@@ -219,10 +241,39 @@ impl EdgeDescriptionBuilder {
             },
         );
 
+        let mut container_ids_after_router = Vec::new();
+        u_turn_to_sorted_descriptions
+            .into_iter()
+            .for_each(|(u_turn_desc_position, sorted)| {
+                let description_nodes: Vec<EdgeIdAndTaffyDescriptionNode> =
+                    sorted.into_values().collect();
+                let container_taffy_node_id = Self::container_from_description_nodes_build(
+                    taffy_tree,
+                    rank_container_style,
+                    ctx.char_width,
+                    description_nodes,
+                    EdgeDescPlacement::BesideUTurn,
+                    &mut edge_description_taffy_nodes,
+                );
+
+                let UTurnDescPosition {
+                    rank_below,
+                    is_after_rank,
+                } = u_turn_desc_position;
+                position_to_container_ids
+                    .entry(rank_below)
+                    .or_default()
+                    .push(container_taffy_node_id);
+                if is_after_rank {
+                    container_ids_after_router.push(container_taffy_node_id);
+                }
+            });
+
         EdgeDescriptionBuildResult {
             edge_description_taffy_nodes,
             position_to_container_ids,
             same_rank_position_to_container_ids,
+            container_ids_after_router,
         }
     }
 
@@ -230,20 +281,16 @@ impl EdgeDescriptionBuilder {
     /// same-position description nodes, recording each edge's
     /// `EdgeDescriptionTaffyNodes` against the shared container.
     ///
-    /// `is_cross_rank` is uniform across every node in `description_nodes`:
-    /// callers pass all-`BetweenRanks` groups (from
-    /// `position_to_sorted_descriptions`) with `true`, and all-`SameRank`
-    /// groups (from `same_rank_to_sorted_descriptions`) with `false` -- the
-    /// two source maps never mix `EdgeDescPosition` variants, so a single
-    /// bool per call is sufficient. Stored on `EdgeDescriptionTaffyNodes` so
-    /// `SpacerCoordinatesResolver::description_contact_resolve` can pick the
-    /// correct routing waypoint calculation per edge.
+    /// `placement` applies to every node in `description_nodes`, and is stored
+    /// on each edge's `EdgeDescriptionTaffyNodes` so that
+    /// `SpacerCoordinatesResolver::description_contact_resolve` can determine
+    /// the edge's waypoints.
     fn container_from_description_nodes_build(
         taffy_tree: &mut TaffyTree<TaffyNodeCtx>,
         rank_container_style: &Style,
         char_width: f32,
         description_nodes: Vec<EdgeIdAndTaffyDescriptionNode>,
-        is_cross_rank: bool,
+        placement: EdgeDescPlacement,
         edge_description_taffy_nodes: &mut Map<EdgeId<'static>, EdgeDescriptionTaffyNodes>,
     ) -> taffy::NodeId {
         let leaf_node_ids: Vec<taffy::NodeId> = description_nodes
@@ -252,7 +299,7 @@ impl EdgeDescriptionBuilder {
             .collect();
 
         let container_style =
-            Self::container_style_build(rank_container_style, char_width, is_cross_rank);
+            Self::container_style_build(rank_container_style, char_width, placement);
 
         let container_taffy_node_id = taffy_tree
             .new_with_children(container_style, &leaf_node_ids)
@@ -272,7 +319,7 @@ impl EdgeDescriptionBuilder {
                     description_taffy_node_id,
                     md_node_taffy_ids,
                     sibling_index_from_cmp_to,
-                    is_cross_rank,
+                    placement,
                 },
             );
         }
@@ -315,6 +362,9 @@ impl EdgeDescriptionBuilder {
     /// `edge_description_container` has no such correction and does not need
     /// one, since its own children are always freshly sorted here.
     ///
+    /// A container **beside a U turn** mirrors `rank_container_style` like a
+    /// cross-rank container, and centres the descriptions in the gap.
+    ///
     /// Either way, the gap component matching the *actual* (possibly
     /// inverted, always non-reversed) stacking axis is overridden:
     /// `Row` stacks children horizontally, so the gap lives on `gap.width`;
@@ -325,24 +375,35 @@ impl EdgeDescriptionBuilder {
     /// # Example values
     ///
     /// `rank_container_style.flex_direction = Column` (rank_dir:
-    /// left_to_right), `char_width = 8.0`, `is_cross_rank = true` --
+    /// left_to_right), `char_width = 8.0`, `placement = BetweenRanks` --
     /// overrides `gap.height` to `LengthPercentage::length(4.0)`, leaving
-    /// `gap.width` unchanged. With `is_cross_rank = false`, `flex_direction`
-    /// is inverted to `Row` first, so `gap.width` is overridden instead.
+    /// `gap.width` unchanged. With `placement = BetweenSiblings`,
+    /// `flex_direction` is inverted to `Row` first, so `gap.width` is
+    /// overridden instead.
     ///
     /// `rank_container_style.flex_direction = ColumnReverse` (rank_dir:
-    /// right_to_left), `is_cross_rank = true` -- `Reverse` is stripped to
+    /// right_to_left), `placement = BetweenRanks` -- `Reverse` is stripped to
     /// `Column`, so `gap.height` is overridden (not `RowReverse`/`gap.width`
     /// as inverting alone, without the strip, would give for the same-rank
     /// case).
     fn container_style_build(
         rank_container_style: &Style,
         char_width: f32,
-        is_cross_rank: bool,
+        placement: EdgeDescPlacement,
     ) -> Style {
         let mut container_style = rank_container_style.clone();
-        if !is_cross_rank {
-            container_style.flex_direction = flex_direction_invert(container_style.flex_direction);
+        match placement {
+            EdgeDescPlacement::BetweenRanks => {}
+            EdgeDescPlacement::BetweenSiblings => {
+                container_style.flex_direction =
+                    flex_direction_invert(container_style.flex_direction);
+            }
+            EdgeDescPlacement::BesideUTurn => {
+                // Stretch across the gap, so that the descriptions are centred
+                // in the gap.
+                container_style.align_self = Some(AlignSelf::STRETCH);
+                container_style.justify_content = JustifyContent::CENTER;
+            }
         }
         // Remove `Reverse` from `flex_direction` to avoid crossing edges.
         container_style.flex_direction = match container_style.flex_direction {
@@ -403,6 +464,7 @@ impl EdgeDescriptionBuilder {
         edge: &Edge<'static>,
         target_entity_type: &EntityType,
         lca_node_id: Option<&NodeId<'static>>,
+        ranks: &[NodeRank],
     ) -> Option<(
         EdgeDescPosition,
         SiblingIndexMiddleAndEdgeId,
@@ -491,7 +553,12 @@ impl EdgeDescriptionBuilder {
         };
 
         // Step 2.2.8 -- Compute insertion position.
-        let position = if rank_from == rank_to {
+        let u_turn_desc_position = (rank_from == rank_to)
+            .then(|| Self::edge_desc_u_turn_position(ctx, edge_id, rank_from, ranks))
+            .flatten();
+        let position = if let Some(u_turn_desc_position) = u_turn_desc_position {
+            EdgeDescPosition::BesideUTurn(u_turn_desc_position)
+        } else if rank_from == rank_to {
             // Cycle edge: insert directly into the shared rank's sibling
             // list, between the two divergent ancestors (see
             // `EdgeDescriptionBuilder::build`'s same-rank handling).
@@ -589,7 +656,7 @@ impl EdgeDescriptionBuilder {
         // `TopToBottom`/`BottomToTop`, `top_y` for `LeftToRight`/`RightToLeft`.
         let margin_rank_dir = match &position {
             EdgeDescPosition::BetweenRanks(_) => ctx.render_options.rank_dir,
-            EdgeDescPosition::SameRank(_) => {
+            EdgeDescPosition::SameRank(_) | EdgeDescPosition::BesideUTurn(_) => {
                 EdgeSpacerCoordinatesCalculator::rank_dir_same_rank_rotate(
                     ctx.render_options.rank_dir,
                 )
@@ -684,6 +751,43 @@ impl EdgeDescriptionBuilder {
             sibling_index_from_cmp_to,
         ))
     }
+
+    /// Returns the gap beside `rank` where an orthogonal U shaped edge turns.
+    ///
+    /// Returns `None` for other edges, and when `rank` is not in `ranks`.
+    fn edge_desc_u_turn_position(
+        ctx: TaffyBuildCtx<'_>,
+        edge_id: &EdgeId<'static>,
+        rank: NodeRank,
+        ranks: &[NodeRank],
+    ) -> Option<UTurnDescPosition> {
+        let assignment = ctx.edge_face_assignments.get(edge_id)?;
+        let face_from = assignment.from_face?;
+        // Self loops don't have a `to_face`.
+        let face_to = assignment.to_face.unwrap_or(face_from);
+        let rank_dir = ctx.render_options.rank_dir;
+        if face_from != face_to
+            || !EdgeGridRouterBuilder::face_is_rank_axis(rank_dir, face_from)
+            || !EdgeGridRouterBuilder::edge_is_orthogonal(ctx, edge_id)
+        {
+            return None;
+        }
+
+        let rank_index = ranks.iter().position(|rank_other| *rank_other == rank)?;
+        let face_forward = EdgeFaceAssigner::forward_faces(rank_dir).0;
+        let is_after_rank = face_from == face_forward;
+        let rank_below = if is_after_rank {
+            Some(rank)
+        } else {
+            rank_index.checked_sub(1).map(|index| ranks[index])
+        };
+
+        let u_turn_desc_position = UTurnDescPosition {
+            rank_below,
+            is_after_rank,
+        };
+        Some(u_turn_desc_position)
+    }
 }
 
 /// Result returned by [`EdgeDescriptionBuilder::build`].
@@ -711,4 +815,8 @@ pub(crate) struct EdgeDescriptionBuildResult {
     /// container they do not themselves own.
     pub(crate) same_rank_position_to_container_ids:
         BTreeMap<RankAndSiblingIndexMiddle, Vec<taffy::NodeId>>,
+
+    /// Containers in `position_to_container_ids` that are interleaved after the
+    /// `EdgeGridRouter` in the same gap.
+    pub(crate) container_ids_after_router: Vec<taffy::NodeId>,
 }

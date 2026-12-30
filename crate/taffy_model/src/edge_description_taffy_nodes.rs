@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use crate::MdNodeTaffyIds;
+use crate::{EdgeDescPlacement, MdNodeTaffyIds};
 
 /// The taffy node IDs created for a single described edge at a single LCA
 /// level.
@@ -27,6 +27,7 @@ use crate::MdNodeTaffyIds;
 ///     description_taffy_node_id: NodeId(11),
 ///     md_node_taffy_ids: None,
 ///     sibling_index_from_cmp_to: Ordering::Less,
+///     placement: EdgeDescPlacement::BetweenSiblings,
 /// }
 ///
 /// // Markdown path (DiagramLod::Normal)
@@ -35,7 +36,7 @@ use crate::MdNodeTaffyIds;
 ///     description_taffy_node_id: NodeId(11), // points to md_content_node
 ///     md_node_taffy_ids: Some(MdNodeTaffyIds { ... }),
 ///     sibling_index_from_cmp_to: Ordering::Greater,
-///     is_cross_rank: true,
+///     placement: EdgeDescPlacement::BetweenRanks,
 /// }
 /// ```
 #[derive(Clone, Debug, PartialEq)]
@@ -55,7 +56,7 @@ pub struct EdgeDescriptionTaffyNodes {
     ///
     /// Used by `EdgeSpacerCoordinatesCalculator::calculate_description_thread`
     /// (cross-rank edges) or `calculate_description_thread_same_rank`
-    /// (same-rank edges) -- selected via `is_cross_rank` -- to pick which end
+    /// (same-rank edges) -- selected via `placement` -- to pick which end
     /// of the description box this edge's own routing waypoint pair enters
     /// from, so that edges travelling in opposite directions (e.g. a
     /// `symmetric` interaction group's forward and reverse edges) each
@@ -65,18 +66,10 @@ pub struct EdgeDescriptionTaffyNodes {
     /// `Ordering::Equal` should not occur in practice: two distinct divergent
     /// ancestors always have distinct sibling indices.
     pub sibling_index_from_cmp_to: Ordering,
-    /// `true` for a cross-rank edge (`EdgeDescPosition::BetweenRanks`) whose
-    /// description box sits directly on the rank corridor between its
-    /// divergent ancestors; `false` for a same-rank/cycle edge
-    /// (`EdgeDescPosition::SameRank`) whose box sits directly between its
-    /// two divergent ancestors *within* their shared rank.
+    /// Where the description box is, e.g. `EdgeDescPlacement::BetweenRanks`.
     ///
-    /// Selects between
-    /// `EdgeSpacerCoordinatesCalculator::calculate_description_thread`
-    /// (cross-rank) and `calculate_description_thread_same_rank` (same-rank)
-    /// in `SpacerCoordinatesResolver::description_contact_resolve`. Both
-    /// thread through the box (`entry != exit`); the same-rank variant
-    /// additionally rotates onto the axis its two divergent ancestors are
-    /// laid out on within the shared rank.
-    pub is_cross_rank: bool,
+    /// Determines the waypoints that
+    /// `SpacerCoordinatesResolver::description_contact_resolve` adds to the
+    /// edge path.
+    pub placement: EdgeDescPlacement,
 }

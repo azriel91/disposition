@@ -70,6 +70,7 @@ use crate::input_ir_rt::{
     INPUT_DIAGRAM_0062_EDGES_FROM_HIGHER_RANK_TO_LOWER_RANK,
     INPUT_DIAGRAM_0063_EDGES_BETWEEN_ADJACENT_SAME_RANK_NODES,
     INPUT_DIAGRAM_0064_U_SHAPED_EDGES_WITH_EDGE_DESCRIPTION,
+    INPUT_DIAGRAM_0065_U_SHAPED_EDGE_WITH_DESCRIPTION,
 };
 
 /// Helper: build `SvgElements` from the example IR fixture.
@@ -6579,6 +6580,91 @@ fn test_u_shaped_edges_avoid_nodes_when_another_edge_has_a_description() {
                     );
                 }
             }
+        }
+    }
+}
+
+/// The description of a U shaped edge is beside the edge's turn, and the edge
+/// path does not cross a node or the description.
+#[test]
+fn test_u_shaped_edge_description_is_beside_the_turn() {
+    const DESCRIPTION_DISTANCE_MAX: f32 = 32.0;
+    let edge_id = "edge_dep__t_a__t_c__0";
+
+    for rank_dir in [
+        "top_to_bottom",
+        "bottom_to_top",
+        "left_to_right",
+        "right_to_left",
+    ] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0065_U_SHAPED_EDGE_WITH_DESCRIPTION}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            let edge = svg_elements
+                .svg_edge_infos
+                .iter()
+                .find(|edge_info| edge_info.edge_id.as_str() == edge_id)
+                .expect("Expected edge to exist.");
+            let description = svg_elements
+                .edge_description_infos
+                .iter()
+                .find(|description| description.edge_id.as_str() == edge_id)
+                .expect("Expected a description for the edge.");
+            let points = parse_path_endpoints(&edge.path_d);
+            let description_rect = (
+                description.x,
+                description.y,
+                description.width,
+                description.height,
+            );
+            let node_rects = svg_elements.svg_node_infos.iter().map(|node_info| {
+                (
+                    node_info.x,
+                    node_info.y,
+                    node_info.width,
+                    node_info.height_collapsed,
+                )
+            });
+
+            for (x, y, width, height) in node_rects.chain([description_rect]) {
+                let is_crossed = points.windows(2).any(|segment| {
+                    let (start, end) = (segment[0], segment[1]);
+                    // Segments may touch the faces.
+                    start.0.min(end.0) < x + width - 1.0
+                        && start.0.max(end.0) > x + 1.0
+                        && start.1.min(end.1) < y + height - 1.0
+                        && start.1.max(end.1) > y + 1.0
+                });
+                assert!(
+                    !is_crossed,
+                    "{rank_dir}: {edge_id} crosses the rect at ({x}, {y}) of size \
+                     {width} x {height}; path: {}",
+                    edge.path_d,
+                );
+            }
+
+            let distance = points
+                .windows(2)
+                .map(|segment| {
+                    let (start, end) = (segment[0], segment[1]);
+                    let (x, y, width, height) = description_rect;
+                    let distance_x = (x - start.0.max(end.0))
+                        .max(start.0.min(end.0) - (x + width))
+                        .max(0.0);
+                    let distance_y = (y - start.1.max(end.1))
+                        .max(start.1.min(end.1) - (y + height))
+                        .max(0.0);
+                    distance_x.hypot(distance_y)
+                })
+                .fold(f32::MAX, f32::min);
+            assert!(
+                distance <= DESCRIPTION_DISTANCE_MAX,
+                "{rank_dir}: the description of {edge_id} is {distance} px from its path, \
+                 at {description_rect:?}; path: {}",
+                edge.path_d,
+            );
         }
     }
 }

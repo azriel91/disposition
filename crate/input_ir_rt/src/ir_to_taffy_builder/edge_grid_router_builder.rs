@@ -72,6 +72,9 @@ impl EdgeGridRouterBuilder {
     ///   order, e.g. `[NodeRank::new(0), NodeRank::new(1)]`.
     /// * `rank_flex_direction`: flex direction of each rank container, e.g.
     ///   `FlexDirection::Row` when ranks are stacked top to bottom.
+    /// * `container_ids_after_router`: description containers that stay after
+    ///   the router in the same gap.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn build(
         ctx: TaffyBuildCtx<'_>,
         state: &mut TaffyBuildState<'_>,
@@ -79,6 +82,7 @@ impl EdgeGridRouterBuilder {
         ranks: &[NodeRank],
         rank_flex_direction: FlexDirection,
         position_to_container_ids: &mut BTreeMap<Option<NodeRank>, Vec<taffy::NodeId>>,
+        container_ids_after_router: &[taffy::NodeId],
     ) {
         if ranks.is_empty() {
             return;
@@ -128,10 +132,11 @@ impl EdgeGridRouterBuilder {
                 state
                     .taffy_id_to_kind
                     .insert(taffy_node_id, taffy_node_kind);
-                position_to_container_ids
-                    .entry(rank_below)
-                    .or_default()
-                    .push(taffy_node_id);
+                let container_ids = position_to_container_ids.entry(rank_below).or_default();
+                container_ids.push(taffy_node_id);
+                // The sort is stable, so this only moves containers past the
+                // router.
+                container_ids.sort_by_key(|id| container_ids_after_router.contains(id));
 
                 let edge_grid_router_taffy_node = EdgeGridRouterTaffyNode {
                     taffy_node_id,
@@ -463,7 +468,7 @@ impl EdgeGridRouterBuilder {
     }
 
     /// Returns whether the edge is drawn with orthogonal lines.
-    fn edge_is_orthogonal(ctx: TaffyBuildCtx<'_>, edge_id: &EdgeId<'static>) -> bool {
+    pub(super) fn edge_is_orthogonal(ctx: TaffyBuildCtx<'_>, edge_id: &EdgeId<'static>) -> bool {
         let is_interaction_edge = ctx
             .entity_types
             .get(AsRef::<Id<'_>>::as_ref(edge_id))
@@ -479,7 +484,7 @@ impl EdgeGridRouterBuilder {
 
     /// Returns whether the face points along the rank axis, e.g. `Top` for
     /// `RankDir::TopToBottom`.
-    fn face_is_rank_axis(rank_dir: RankDir, face: NodeFace) -> bool {
+    pub(super) fn face_is_rank_axis(rank_dir: RankDir, face: NodeFace) -> bool {
         match rank_dir {
             RankDir::TopToBottom | RankDir::BottomToTop => {
                 matches!(face, NodeFace::Top | NodeFace::Bottom)
