@@ -1,0 +1,36 @@
+things:
+  t_a: {}
+  t_b: {}
+  t_c: {}
+  t_d: {}
+thing_dependencies:
+  edge_dep__t_a__t_b:
+    kind: sequence
+    things:
+    - t_a
+    - t_b
+  edge_dep__t_a__t_c:
+    kind: sequence
+    things:
+    - t_a
+    - t_c
+  edge_dep__t_b__t_c:
+    kind: sequence
+    things:
+    - t_b
+    - t_c
+  edge_dep__t_c__t_a:
+    kind: sequence
+    things:
+    - t_c
+    - t_a
+
+edge_labels:
+  edge_dep__t_a__t_c__0:
+    from: "from"
+    to: "hello"
+  edge_dep__t_b__t_c__0:
+    from: "abc"
+    to: "def"
+
+edge_descs: { edge_dep__t_b__t_c__0: "ghi" }

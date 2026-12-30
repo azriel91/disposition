@@ -142,6 +142,9 @@ bends directly to the description box's own resolved rect, via
 **unconditionally**, regardless of `EdgeCurvature::is_direct()` -- unlike every other spacer kind
 here, which direct-curvature edges bypass entirely.
 
+U-shaped edges do not receive same-rank crossing spacers. A U-shaped edge has the same `from` and
+`to` face in `edge_face_assignments`, e.g. `Top` and `Top`, and passes beside the whole rank.
+
 A same-rank crossing spacer is tracked in a **separate** list,
 `same_rank_edge_desc_container_spacer_taffy_node_ids`, and its `EdgeSpacerCtx` carries this edge's
 own `sibling_index_from.cmp(&sibling_index_to)` ordering (`same_rank_sibling_index_from_cmp_to`).

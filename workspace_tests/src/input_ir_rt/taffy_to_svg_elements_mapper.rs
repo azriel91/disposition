@@ -69,6 +69,7 @@ use crate::input_ir_rt::{
     INPUT_DIAGRAM_0061_SAME_RANK_DESC_CONTAINERS_MULTIPLE_OVERLAPPING,
     INPUT_DIAGRAM_0062_EDGES_FROM_HIGHER_RANK_TO_LOWER_RANK,
     INPUT_DIAGRAM_0063_EDGES_BETWEEN_ADJACENT_SAME_RANK_NODES,
+    INPUT_DIAGRAM_0064_U_SHAPED_EDGES_WITH_EDGE_DESCRIPTION,
 };
 
 /// Helper: build `SvgElements` from the example IR fixture.
@@ -6540,6 +6541,44 @@ fn test_adjacent_same_rank_edge_bends_clear_arrow_head() {
                  the {ARROW_HEAD_LENGTH} px arrow head; path: {}",
                 edge.path_d,
             );
+        }
+    }
+}
+
+/// The description of another edge does not pull U shaped edges through nodes.
+#[test]
+fn test_u_shaped_edges_avoid_nodes_when_another_edge_has_a_description() {
+    for rank_dir in ["top_to_bottom", "left_to_right"] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0064_U_SHAPED_EDGES_WITH_EDGE_DESCRIPTION}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            for edge_id in ["edge_dep__t_a__t_c__0", "edge_dep__t_c__t_a__0"] {
+                let edge = svg_elements
+                    .svg_edge_infos
+                    .iter()
+                    .find(|edge_info| edge_info.edge_id.as_str() == edge_id)
+                    .expect("Expected edge to exist.");
+                let points = parse_path_endpoints(&edge.path_d);
+                for segment in points.windows(2) {
+                    let (start, end) = (segment[0], segment[1]);
+                    let node_crossed = svg_elements.svg_node_infos.iter().find(|node_info| {
+                        // Segments may touch the node's faces.
+                        start.0.min(end.0) < node_info.x + node_info.width - 1.0
+                            && start.0.max(end.0) > node_info.x + 1.0
+                            && start.1.min(end.1) < node_info.y + node_info.height_collapsed - 1.0
+                            && start.1.max(end.1) > node_info.y + 1.0
+                    });
+                    assert!(
+                        node_crossed.is_none(),
+                        "{rank_dir}: {edge_id} crosses {:?} between {start:?} and {end:?}; \
+                         path: {}",
+                        node_crossed.map(|node_info| node_info.node_id.as_str()),
+                        edge.path_d,
+                    );
+                }
+            }
         }
     }
 }

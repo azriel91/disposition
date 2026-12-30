@@ -154,6 +154,9 @@ pub(crate) const INPUT_DIAGRAM_0062_EDGES_FROM_HIGHER_RANK_TO_LOWER_RANK: &str =
 pub(crate) const INPUT_DIAGRAM_0063_EDGES_BETWEEN_ADJACENT_SAME_RANK_NODES: &str =
     include_str!("input_diagram/0063_edges_between_adjacent_same_rank_nodes.yaml");
 
+pub(crate) const INPUT_DIAGRAM_0064_U_SHAPED_EDGES_WITH_EDGE_DESCRIPTION: &str =
+    include_str!("input_diagram/0064_u_shaped_edges_with_edge_description.yaml");
+
 mod diagram_generator;
 mod input_diagram_merger;
 mod input_to_ir_diagram_mapper;

@@ -4,7 +4,7 @@ use std::{
 };
 
 use disposition_ir_model::{
-    edge::{Edge, EdgeId},
+    edge::{Edge, EdgeFaceAssignments, EdgeId},
     entity::{EntityType, EntityTypes},
     node::{
         NodeHierarchy, NodeId, NodeNestingInfo, NodeNestingInfos, NodeRank, NodeRanks,
@@ -777,6 +777,7 @@ impl EdgeSpacerBuilder {
         let node_ranks_nested = ctx.node_ranks_nested;
         let entity_types = ctx.entity_types;
         let render_options = ctx.render_options;
+        let edge_face_assignments = ctx.edge_face_assignments;
 
         if position_to_container_ids.is_empty() && same_rank_position_to_container_ids.is_empty() {
             return Map::new();
@@ -803,6 +804,7 @@ impl EdgeSpacerBuilder {
                         position_to_container_ids,
                         same_rank_position_to_container_ids,
                         edge_description_taffy_nodes,
+                        edge_face_assignments,
                         &mut edge_spacer_taffy_nodes,
                     );
                 });
@@ -831,6 +833,7 @@ impl EdgeSpacerBuilder {
             Vec<taffy::NodeId>,
         >,
         edge_description_taffy_nodes: &Map<EdgeId<'static>, EdgeDescriptionTaffyNodes>,
+        edge_face_assignments: &EdgeFaceAssignments<'static>,
         edge_spacer_taffy_nodes: &mut Map<EdgeId<'static>, EdgeSpacerTaffyNodes>,
     ) {
         let Some(info_from) = node_nesting_infos.get(&edge.from) else {
@@ -899,6 +902,15 @@ impl EdgeSpacerBuilder {
         // interleave a `BetweenRanks` container into, so the sibling-index-axis
         // check below is used instead.
         if rank_low == rank_high {
+            // A U shaped edge passes beside the whole rank, so it does not
+            // pass through the containers between the nodes.
+            let is_u_shaped = edge_face_assignments
+                .get(edge_id)
+                .is_some_and(|assignment| assignment.from_face == assignment.to_face);
+            if is_u_shaped {
+                return;
+            }
+
             // The crossing check needs the LOCAL (rank-scoped) sibling index
             // of `divergent_from`/`divergent_to` -- the same value
             // `EdgeDescriptionBuilder::edge_desc_build` now uses to key
@@ -976,6 +988,9 @@ impl EdgeSpacerBuilder {
     /// `sibling_index_middle` -- e.g. the reverse direction of the same cyclic
     /// pair -- must also route through/around that container, unless it is the
     /// container's own owning edge.
+    ///
+    /// The caller skips U shaped edges, whose `from` and `to` faces are the
+    /// same, e.g. `Top` and `Top`.
     #[allow(clippy::too_many_arguments)]
     fn build_edge_desc_container_spacers_for_edge_same_rank(
         taffy_tree: &mut TaffyTree<TaffyNodeCtx>,
