@@ -1327,7 +1327,7 @@ fn test_0044_edges_route_around_described_label_with_distinct_return_jogs() {
         };
         let layout_contacts = edge_for("t_taffy_layout", "t_face_contacts");
         let ranks_slots = edge_for("t_node_ranks", "t_slot_indices");
-        let ranks_gap = edge_for("t_node_ranks", "t_rank_gap_entries");
+        let ranks_rows = edge_for("t_node_ranks", "t_edge_grid_rows");
         let labels_offsets = edge_for("t_edge_labels", "t_offsets");
 
         // 1. Each edge has a vertical descent at/right of the label spanning
@@ -1413,12 +1413,12 @@ fn test_0044_edges_route_around_described_label_with_distinct_return_jogs() {
         };
         let y_top_layout = top_gap_jog_y(&layout_contacts.path_d);
         let y_top_ranks = top_gap_jog_y(&ranks_slots.path_d);
-        let y_top_gap = top_gap_jog_y(&ranks_gap.path_d);
+        let y_top_gap = top_gap_jog_y(&ranks_rows.path_d);
         assert!(
             y_top_layout > y_top_ranks && y_top_layout > y_top_gap,
-            "In the top rank gap, layout_contacts must turn below ranks_slots and ranks_gap \
+            "In the top rank gap, layout_contacts must turn below ranks_slots and ranks_rows \
              so its descent column is not crossed (layout {y_top_layout:.1}, ranks_slots \
-             {y_top_ranks:.1}, ranks_gap {y_top_gap:.1})",
+             {y_top_ranks:.1}, ranks_rows {y_top_gap:.1})",
         );
 
         // 4. `ir_pass1` and `layout_contacts` both sweep right across the top
@@ -6310,11 +6310,8 @@ fn test_fallback_contact_clears_co_located_interaction_label_box() {
 /// from a higher-ranked divergent ancestor to a lower-ranked one must not
 /// panic.
 ///
-/// Regression test for a debug-mode `u32` underflow in
-/// `OrthoProtrusionCalculator::spacer_gap_key`: an edge from rank 1 to rank 0
-/// with more spacers than intermediate ranks computed
-/// `rank_from - 1 - spacer_idx`, which underflowed (panicking in debug
-/// builds, and producing garbage `RankGapKey` buckets in release builds).
+/// Such an edge has more spacers than intermediate ranks, so subtracting a
+/// spacer index from the `from` node's rank underflows a `u32`.
 #[test]
 fn test_0062_higher_to_lower_rank_curved_edge_builds_without_panic() {
     for svg_elements in
