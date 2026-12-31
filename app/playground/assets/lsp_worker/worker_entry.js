@@ -8,4 +8,6 @@
 // handler, so initializing the module is all that is needed here.
 import init from "./disposition_lsp_worker.js";
 
-init();
+// The path is passed in because the generated loader does not have a default.
+const moduleUrl = new URL("./disposition_lsp_worker_bg.wasm", import.meta.url);
+init({ module_or_path: moduleUrl });

@@ -13,7 +13,7 @@ things:
 
   t_protrusion_data:
     t_spacer_coords: {}
-    t_rank_gap_entries: {}
+    t_edge_grid_rows: {}
     t_protrusion_params: {}
 
   t_svg_path: {}
@@ -33,7 +33,7 @@ thing_names:
 
   t_protrusion_data: Protrusion Data
   t_spacer_coords: Spacer Coordinates
-  t_rank_gap_entries: Rank Gap Entries
+  t_edge_grid_rows: Edge Grid Rows
   t_protrusion_params: OrthoProtrusionParams
 
   t_svg_path: Final SVG Path
@@ -78,18 +78,18 @@ thing_dependencies:
   edge_dep_layout_spacers:
     kind: sequence
     things: [t_taffy_layout, t_spacer_coords]
-  edge_dep_spacers_gap:
+  edge_dep_spacers_rows:
     kind: sequence
-    things: [t_spacer_coords, t_rank_gap_entries]
-  edge_dep_ranks_gap:
+    things: [t_spacer_coords, t_edge_grid_rows]
+  edge_dep_ranks_rows:
     kind: sequence
-    things: [t_node_ranks, t_rank_gap_entries]
-  edge_dep_offsets_gap:
+    things: [t_node_ranks, t_edge_grid_rows]
+  edge_dep_offsets_rows:
     kind: sequence
-    things: [t_offsets, t_rank_gap_entries]
-  edge_dep_gap_params:
+    things: [t_offsets, t_edge_grid_rows]
+  edge_dep_rows_params:
     kind: sequence
-    things: [t_rank_gap_entries, t_protrusion_params]
+    things: [t_edge_grid_rows, t_protrusion_params]
 
   edge_dep_offsets_svg:
     kind: sequence
@@ -124,15 +124,15 @@ thing_interactions:
     things:
       - t_taffy_layout
       - t_spacer_coords
-  txn_gap_entries:
+  txn_grid_rows:
     kind: sequence
     things:
       - t_spacer_coords
-      - t_rank_gap_entries
+      - t_edge_grid_rows
   txn_depths:
     kind: sequence
     things:
-      - t_rank_gap_entries
+      - t_edge_grid_rows
       - t_protrusion_params
   txn_svg:
     kind: sequence

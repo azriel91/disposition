@@ -4,7 +4,7 @@ use std::{
 };
 
 use disposition_ir_model::{
-    edge::{Edge, EdgeId},
+    edge::{Edge, EdgeFaceAssignments, EdgeId},
     entity::{EntityType, EntityTypes},
     node::{
         NodeHierarchy, NodeId, NodeNestingInfo, NodeNestingInfos, NodeRank, NodeRanks,
@@ -14,9 +14,10 @@ use disposition_ir_model::{
 use disposition_model_common::{edge::EdgeGroupId, Id, Map, RankDir, RenderOptions};
 use disposition_taffy_model::{
     taffy::{self, Size, Style, TaffyTree},
-    EdgeDescriptionTaffyNodes, EdgeSpacerCtx, EdgeSpacerTaffyNodes, TaffyNodeCtx,
+    EdgeDescPlacement, EdgeDescriptionTaffyNodes, EdgeSpacerCtx, EdgeSpacerTaffyNodes,
+    TaffyNodeCtx,
 };
-use taffy::AlignSelf;
+use taffy::{AlignSelf, LengthPercentageAuto};
 
 use crate::{
     divergent_ancestor_ranks_calculator::DivergentAncestorRanksCalculator, EdgeIdGenerator,
@@ -41,8 +42,6 @@ mod edge_spacer_build_decision_build;
 mod edge_spacer_build_decision_skip;
 mod lca_depth_calculator;
 
-const EDGE_SPACER_LENGTH: f32 = 5.0;
-
 /// Builds spacer taffy nodes for edges that cross multiple ranks.
 ///
 /// When edges connect nodes at different ranks, spacer nodes are
@@ -63,13 +62,6 @@ pub(crate) struct TextContentSpacersBuilt {
     pub(crate) spacer_taffy_node_ids: Vec<taffy::NodeId>,
     /// Per-edge text-content spacer nodes to merge into the diagram-wide map.
     pub(crate) edge_spacer_taffy_nodes: Map<EdgeId<'static>, EdgeSpacerTaffyNodes>,
-    /// Number of spacers belonging to a *jogging* (non-direct) edge.
-    ///
-    /// Only these edges draw a return jog below the label that must be
-    /// staggered to a distinct depth, so this -- not the total spacer count --
-    /// sizes the text-content row's bottom margin. Direct-curvature edges are
-    /// drawn as a direct curve and never jog, so they are excluded.
-    pub(crate) jog_spacer_count: usize,
 }
 
 // === EdgeSpacerBuilder === //
@@ -135,7 +127,9 @@ impl EdgeSpacerBuilder {
     ///
     /// Edges drawn with a direct curvature ([`EdgeCurvature::is_direct`])
     /// bypass spacers, so their spacer nodes collapse to zero size and
-    /// reserve no layout space. All other edges use [`EDGE_SPACER_LENGTH`].
+    /// reserve no layout space. All other edges use
+    /// [`RenderOptions::edge_grid_size`], so that neighbouring spacers are at
+    /// least one edge grid column apart.
     ///
     /// The curvature is selected per edge based on whether the edge is an
     /// interaction edge ([`RenderOptions::interaction_edge_curvature`]) or a
@@ -165,7 +159,7 @@ impl EdgeSpacerBuilder {
         if edge_curvature.is_direct() {
             0.0
         } else {
-            EDGE_SPACER_LENGTH
+            render_options.edge_grid_size_effective()
         }
     }
 
@@ -376,7 +370,6 @@ impl EdgeSpacerBuilder {
             return TextContentSpacersBuilt {
                 spacer_taffy_node_ids: Vec::new(),
                 edge_spacer_taffy_nodes: Map::new(),
-                jog_spacer_count: 0,
             };
         }
 
@@ -407,7 +400,6 @@ impl EdgeSpacerBuilder {
             return TextContentSpacersBuilt {
                 spacer_taffy_node_ids: Vec::new(),
                 edge_spacer_taffy_nodes: Map::new(),
-                jog_spacer_count: 0,
             };
         }
 
@@ -424,7 +416,6 @@ impl EdgeSpacerBuilder {
 
         let mut text_spacer_taffy_node_ids: Vec<taffy::NodeId> = Vec::new();
         let mut edge_spacer_taffy_nodes: Map<EdgeId<'static>, EdgeSpacerTaffyNodes> = Map::new();
-        let mut jog_spacer_count = 0usize;
 
         // Order edges so their text spacers are appended in the same
         // left-to-right order as their rank spacers / to-face contacts.
@@ -528,10 +519,10 @@ impl EdgeSpacerBuilder {
                     Self::edge_spacer_length(render_options, entity_types, &edge_id);
                 let spacer_style = Style {
                     min_size: Size {
-                        width: taffy::Dimension::length(edge_spacer_length),
-                        height: taffy::Dimension::length(edge_spacer_length),
+                        width: LengthPercentageAuto::length(edge_spacer_length),
+                        height: LengthPercentageAuto::length(edge_spacer_length),
                     },
-                    align_self: Some(AlignSelf::Stretch),
+                    align_self: Some(AlignSelf::STRETCH),
                     ..Default::default()
                 };
 
@@ -546,14 +537,6 @@ impl EdgeSpacerBuilder {
                     )
                     .expect("Expected to create text-content spacer leaf node.");
 
-                // Direct-curvature edges create a zero-length spacer (kept to
-                // preserve the row's x-layout) but never draw a staggered jog,
-                // so they do not count toward the margin that reserves jog
-                // room.
-                if edge_spacer_length > 0.0 {
-                    jog_spacer_count += 1;
-                }
-
                 text_spacer_taffy_node_ids.push(spacer_taffy_node_id);
                 edge_spacer_taffy_nodes
                     .entry(edge_id)
@@ -565,7 +548,6 @@ impl EdgeSpacerBuilder {
         TextContentSpacersBuilt {
             spacer_taffy_node_ids: text_spacer_taffy_node_ids,
             edge_spacer_taffy_nodes,
-            jog_spacer_count,
         }
     }
 
@@ -625,10 +607,10 @@ impl EdgeSpacerBuilder {
         let edge_spacer_length = Self::edge_spacer_length(render_options, entity_types, &edge_id);
         let spacer_style = Style {
             min_size: Size {
-                width: taffy::Dimension::length(edge_spacer_length),
-                height: taffy::Dimension::length(edge_spacer_length),
+                width: LengthPercentageAuto::length(edge_spacer_length),
+                height: LengthPercentageAuto::length(edge_spacer_length),
             },
-            align_self: Some(AlignSelf::Stretch),
+            align_self: Some(AlignSelf::STRETCH),
             ..Default::default()
         };
 
@@ -796,6 +778,7 @@ impl EdgeSpacerBuilder {
         let node_ranks_nested = ctx.node_ranks_nested;
         let entity_types = ctx.entity_types;
         let render_options = ctx.render_options;
+        let edge_face_assignments = ctx.edge_face_assignments;
 
         if position_to_container_ids.is_empty() && same_rank_position_to_container_ids.is_empty() {
             return Map::new();
@@ -822,6 +805,7 @@ impl EdgeSpacerBuilder {
                         position_to_container_ids,
                         same_rank_position_to_container_ids,
                         edge_description_taffy_nodes,
+                        edge_face_assignments,
                         &mut edge_spacer_taffy_nodes,
                     );
                 });
@@ -850,6 +834,7 @@ impl EdgeSpacerBuilder {
             Vec<taffy::NodeId>,
         >,
         edge_description_taffy_nodes: &Map<EdgeId<'static>, EdgeDescriptionTaffyNodes>,
+        edge_face_assignments: &EdgeFaceAssignments<'static>,
         edge_spacer_taffy_nodes: &mut Map<EdgeId<'static>, EdgeSpacerTaffyNodes>,
     ) {
         let Some(info_from) = node_nesting_infos.get(&edge.from) else {
@@ -907,10 +892,10 @@ impl EdgeSpacerBuilder {
         let edge_spacer_length = Self::edge_spacer_length(render_options, entity_types, edge_id);
         let spacer_style = Style {
             min_size: Size {
-                width: taffy::Dimension::length(edge_spacer_length),
-                height: taffy::Dimension::length(edge_spacer_length),
+                width: LengthPercentageAuto::length(edge_spacer_length),
+                height: LengthPercentageAuto::length(edge_spacer_length),
             },
-            align_self: Some(AlignSelf::Stretch),
+            align_self: Some(AlignSelf::STRETCH),
             ..Default::default()
         };
 
@@ -918,6 +903,15 @@ impl EdgeSpacerBuilder {
         // interleave a `BetweenRanks` container into, so the sibling-index-axis
         // check below is used instead.
         if rank_low == rank_high {
+            // A U shaped edge passes beside the whole rank, so it does not
+            // pass through the containers between the nodes.
+            let is_u_shaped = edge_face_assignments
+                .get(edge_id)
+                .is_some_and(|assignment| assignment.from_face == assignment.to_face);
+            if is_u_shaped {
+                return;
+            }
+
             // The crossing check needs the LOCAL (rank-scoped) sibling index
             // of `divergent_from`/`divergent_to` -- the same value
             // `EdgeDescriptionBuilder::edge_desc_build` now uses to key
@@ -995,6 +989,9 @@ impl EdgeSpacerBuilder {
     /// `sibling_index_middle` -- e.g. the reverse direction of the same cyclic
     /// pair -- must also route through/around that container, unless it is the
     /// container's own owning edge.
+    ///
+    /// The caller skips U shaped edges, whose `from` and `to` faces are the
+    /// same, e.g. `Top` and `Top`.
     #[allow(clippy::too_many_arguments)]
     fn build_edge_desc_container_spacers_for_edge_same_rank(
         taffy_tree: &mut TaffyTree<TaffyNodeCtx>,
@@ -1102,7 +1099,13 @@ impl EdgeSpacerBuilder {
         let is_own_container = edge_description_taffy_nodes
             .get(edge_id)
             .is_some_and(|nodes| nodes.container_taffy_node_id == container_id);
-        if is_own_container {
+        // Boxes beside U shaped edges are moved after layout, and orthogonal
+        // edges are routed around them by `EdgeGridRouter`.
+        let is_u_turn_container = edge_description_taffy_nodes.values().any(|nodes| {
+            nodes.container_taffy_node_id == container_id
+                && nodes.placement == EdgeDescPlacement::BesideUTurn
+        });
+        if is_own_container || is_u_turn_container {
             return;
         }
 
@@ -1224,10 +1227,10 @@ impl EdgeSpacerBuilder {
         let edge_spacer_length = Self::edge_spacer_length(render_options, entity_types, edge_id);
         let spacer_style = Style {
             min_size: Size {
-                width: taffy::Dimension::length(edge_spacer_length),
-                height: taffy::Dimension::length(edge_spacer_length),
+                width: LengthPercentageAuto::length(edge_spacer_length),
+                height: LengthPercentageAuto::length(edge_spacer_length),
             },
-            align_self: Some(AlignSelf::Stretch),
+            align_self: Some(AlignSelf::STRETCH),
             ..Default::default()
         };
 

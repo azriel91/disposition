@@ -54,10 +54,10 @@ impl TaffyWrapperNodeStyles {
                 display: Display::Flex,
                 flex_direction: FlexDirection::Row,
                 flex_wrap: FlexWrap::Wrap,
-                align_items: Some(AlignItems::Start),
-                justify_items: Some(AlignItems::Start),
-                align_content: Some(AlignContent::Start),
-                justify_content: Some(AlignContent::Start),
+                align_items: AlignItems::START,
+                justify_items: AlignItems::START,
+                align_content: AlignContent::START,
+                justify_content: AlignContent::START,
                 ..Default::default()
             },
         }
@@ -79,10 +79,10 @@ impl Default for TaffyWrapperNodeStyles {
                 display: Display::Flex,
                 flex_direction: FlexDirection::Row,
                 flex_wrap: FlexWrap::Wrap,
-                align_items: Some(AlignItems::Start),
-                justify_items: Some(AlignItems::Start),
-                align_content: Some(AlignContent::Start),
-                justify_content: Some(AlignContent::Start),
+                align_items: AlignItems::START,
+                justify_items: AlignItems::START,
+                align_content: AlignContent::START,
+                justify_content: AlignContent::START,
                 ..Default::default()
             },
         }

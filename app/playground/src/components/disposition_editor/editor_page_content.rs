@@ -3,7 +3,7 @@
 //! Renders the content of the currently active editor page.
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_signals, rsx, Element, Props},
+    prelude::{component, dioxus_signals, dioxus_vdom, rsx, Element, Props},
     signals::{ReadableExt, Signal},
 };
 use disposition::input_model::InputDiagram;

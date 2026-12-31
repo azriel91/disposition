@@ -5,7 +5,15 @@
 //! [`EdgeGroupCard`]: super::EdgeGroupCard
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{
+        div::div, label::label, option::option, select::select, GlobalAttributesExtension,
+        GlobalAttributesTabindexExtension,
+    },
+    prelude::{
+        component, dioxus_signals, dioxus_vdom, html, rsx, Element, OptionExtension, Props,
+        SelectExtension,
+    },
     signals::{Signal, WritableExt},
 };
 use disposition::input_model::{edge::EdgeKind, thing::ThingId, InputDiagram};

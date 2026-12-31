@@ -23,7 +23,9 @@ use self::{
     arrow_head_builder::ArrowHeadBuilder,
     edge_animation_calculator::EdgeAnimationCalculator,
     edge_path_builder_pass_1::EdgePathBuilderPass1,
-    edge_path_builder_pass_2::EdgePathBuilderPass2,
+    edge_path_builder_pass_2::{
+        edge_path_builder_pass_2_ortho::EdgePathBuilderPass2Ortho, EdgePathBuilderPass2,
+    },
     edge_path_locus_calculator::EdgePathLocusCalculator,
     node_id_to_svg_process_info::NodeIdToSvgProcessInfo,
     process_step_graph_edges_builder::ProcessStepGraphEdgesBuilder,
@@ -46,6 +48,7 @@ use self::{
 mod arrow_head_builder;
 mod edge_animation_calculator;
 mod edge_face_contact_tracker;
+mod edge_grid_router;
 mod edge_halo_outline_calculator;
 mod edge_model;
 mod edge_path_builder_pass_1;
@@ -151,6 +154,7 @@ impl TaffyToSvgElementsMapper {
             md_node_taffy_ids: _,
             entity_image_spans,
             edge_description_image_spans,
+            edge_grid_router_taffy_nodes,
         } = taffy_node_mappings;
 
         // Get root layout for SVG dimensions
@@ -294,6 +298,7 @@ impl TaffyToSvgElementsMapper {
         let SvgEdgeInfosBuilt {
             mut svg_edge_infos,
             edge_routing_diagnostics,
+            edge_description_positions,
         } = SvgEdgeInfosBuilder::build(
             ir_diagram,
             &svg_node_info_map,
@@ -301,6 +306,7 @@ impl TaffyToSvgElementsMapper {
             edge_spacer_taffy_nodes,
             edge_label_taffy_nodes,
             edge_description_taffy_nodes,
+            edge_grid_router_taffy_nodes,
             &mut tailwind_classes,
             &mut css,
             edge_animation_active,
@@ -343,6 +349,7 @@ impl TaffyToSvgElementsMapper {
             edge_description_taffy_nodes,
             edge_description_highlighted_spans,
             edge_description_image_spans,
+            &edge_description_positions,
         );
 
         let svg_elements = SvgElements::new(

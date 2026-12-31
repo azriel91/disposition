@@ -119,10 +119,6 @@ impl EdgePathBuilderPass2 {
             );
         }
 
-        // Determine circle geometry for from/to nodes.
-        let from_geom = EdgePathBuilderPass1::node_edge_geometry(from_info);
-        let to_geom = EdgePathBuilderPass1::node_edge_geometry(to_info);
-
         // Determine which faces to use based on relative positions, or use
         // the pre-computed override from pass 1 (e.g. for cycle edges and
         // self-loops, where both contacts share the rank-direction face).
@@ -135,45 +131,8 @@ impl EdgePathBuilderPass2 {
             }
         });
 
-        // Get base connection points.
-        let (mut start_x, mut start_y) =
-            EdgePathBuilderPass1::get_face_center(from_info, from_face);
-        let (mut end_x, mut end_y) = EdgePathBuilderPass1::get_face_center(to_info, to_face);
-
-        // Apply face contact offsets (spread edges along the face).
-        EdgePathBuilderPass1::face_offset_apply(
-            &mut start_x,
-            &mut start_y,
-            from_face,
-            face_offset.from_offset,
-        );
-        EdgePathBuilderPass1::face_offset_apply(
-            &mut end_x,
-            &mut end_y,
-            to_face,
-            face_offset.to_offset,
-        );
-
-        // Defensive clamp: keep the contact point within the node's own
-        // face span regardless of which mechanism produced the offset
-        // (label offset, bidirectional pair offset, collision separation).
-        EdgePathBuilderPass1::face_contact_clamp(&mut start_x, &mut start_y, from_face, from_info);
-        EdgePathBuilderPass1::face_contact_clamp(&mut end_x, &mut end_y, to_face, to_info);
-
-        // If either node has a circle, snap the connection point to the
-        // circle perimeter instead of the rectangular face center.
-        if let NodeEdgeGeometry::Circle { cx, cy, radius } = from_geom {
-            let (sx, sy) =
-                EdgePathBuilderPass1::circle_perimeter_point(cx, cy, radius, end_x, end_y);
-            start_x = sx;
-            start_y = sy;
-        }
-        if let NodeEdgeGeometry::Circle { cx, cy, radius } = to_geom {
-            let (ex, ey) =
-                EdgePathBuilderPass1::circle_perimeter_point(cx, cy, radius, start_x, start_y);
-            end_x = ex;
-            end_y = ey;
-        }
+        let ((start_x, start_y), (end_x, end_y)) =
+            Self::contact_points(from_info, to_info, from_face, to_face, face_offset);
 
         // Direct-curvature edges get no protrusion/spacer routing at all, so
         // without help their contact point curves away from the node
@@ -307,5 +266,63 @@ impl EdgePathBuilderPass2 {
                 }
             }
         }
+    }
+
+    /// Returns the `(x, y)` points where an edge contacts the `from` and `to`
+    /// nodes.
+    ///
+    /// Each contact is the face center shifted by the face offset, kept within
+    /// the face, and moved onto the perimeter for circle nodes.
+    pub(super) fn contact_points(
+        from_info: &SvgNodeInfo,
+        to_info: &SvgNodeInfo,
+        from_face: NodeFace,
+        to_face: NodeFace,
+        face_offset: EdgeFaceOffset,
+    ) -> ((f32, f32), (f32, f32)) {
+        let (mut start_x, mut start_y) =
+            EdgePathBuilderPass1::get_face_center(from_info, from_face);
+        let (mut end_x, mut end_y) = EdgePathBuilderPass1::get_face_center(to_info, to_face);
+
+        // Apply face contact offsets (spread edges along the face).
+        EdgePathBuilderPass1::face_offset_apply(
+            &mut start_x,
+            &mut start_y,
+            from_face,
+            face_offset.from_offset,
+        );
+        EdgePathBuilderPass1::face_offset_apply(
+            &mut end_x,
+            &mut end_y,
+            to_face,
+            face_offset.to_offset,
+        );
+
+        // Defensive clamp: keep the contact point within the node's own
+        // face span regardless of which mechanism produced the offset
+        // (label offset, bidirectional pair offset, collision separation).
+        EdgePathBuilderPass1::face_contact_clamp(&mut start_x, &mut start_y, from_face, from_info);
+        EdgePathBuilderPass1::face_contact_clamp(&mut end_x, &mut end_y, to_face, to_info);
+
+        // If either node has a circle, snap the connection point to the
+        // circle perimeter instead of the rectangular face center.
+        if let NodeEdgeGeometry::Circle { cx, cy, radius } =
+            EdgePathBuilderPass1::node_edge_geometry(from_info)
+        {
+            let (sx, sy) =
+                EdgePathBuilderPass1::circle_perimeter_point(cx, cy, radius, end_x, end_y);
+            start_x = sx;
+            start_y = sy;
+        }
+        if let NodeEdgeGeometry::Circle { cx, cy, radius } =
+            EdgePathBuilderPass1::node_edge_geometry(to_info)
+        {
+            let (ex, ey) =
+                EdgePathBuilderPass1::circle_perimeter_point(cx, cy, radius, start_x, start_y);
+            end_x = ex;
+            end_y = ey;
+        }
+
+        ((start_x, start_y), (end_x, end_y))
     }
 }

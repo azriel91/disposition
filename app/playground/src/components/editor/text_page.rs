@@ -10,8 +10,10 @@
 //! [`CodeMirror`]: dioxus_codemirror::CodeMirror
 
 use dioxus::{
+    events::EventsExtension,
     hooks::{use_effect, use_memo, use_signal},
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    html::{button::button, div::div, h3::h3, p::p, GlobalAttributesExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props},
     signals::{ReadableExt, Signal, WritableExt},
 };
 use dioxus_codemirror::{CodeMirror, Language, LspBridge, Theme};

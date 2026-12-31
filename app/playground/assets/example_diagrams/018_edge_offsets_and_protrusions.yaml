@@ -10,7 +10,7 @@
 #                           transformed in).
 # * `thing_interactions` -- TRANSFORMS: the act of one logic step reading some
 #                           values and producing the next.
-# * `processes` /         -- LOGIC: the two calculators (offset + protrusion),
+# * `processes` /         -- LOGIC: offset calculation and edge routing,
 #   `process_steps`          broken into the ordered steps that perform the
 #                           transforms above.
 #
@@ -36,7 +36,7 @@ things:
   # ----- Protrusion calculation data ----- #
   t_protrusion_data:
     t_spacer_coords: {}
-    t_rank_gap_entries: {}
+    t_edge_grid_rows: {}
     t_protrusion_params: {}
 
   # ----- Output ----- #
@@ -57,7 +57,7 @@ thing_names:
 
   t_protrusion_data: Protrusion Data
   t_spacer_coords: Spacer Coordinates
-  t_rank_gap_entries: Rank Gap Entries
+  t_edge_grid_rows: Edge Grid Rows
   t_protrusion_params: OrthoProtrusionParams
 
   t_svg_path: Final SVG Path
@@ -77,7 +77,8 @@ thing_descs:
     edge_dep_b_c__0: { from: {t_b, Bottom}, to: {t_c, Top} }
     ```
   t_taffy_layout: |-
-    Absolute `x` / `y` / `width` / `height` of every node and spacer.
+    Absolute `x` / `y` / `width` / `height` of every node, spacer, and edge
+    grid router.
 
     ```yaml
     t_a: { x: 10,  y:   0, width: 80, height: 30 }  # Bottom mid (50, 30)
@@ -85,8 +86,8 @@ thing_descs:
     t_c: { x: 10,  y: 200, width: 80, height: 30 }  # Top mid    (50,200)
     ```
   t_node_ranks: |-
-    Per-level `NodeRank`s. **LCA-level** ranks decide cycle vs. forward edges
-    and the `RankGapKey` buckets.
+    Per-level `NodeRank`s. **LCA-level** ranks decide cycle vs. forward edges,
+    and which rank gaps each edge crosses.
 
     ```yaml
     root: { t_a: 0, t_b: 1, t_c: 2 }
@@ -142,39 +143,35 @@ thing_descs:
     `entry` / `exit` points of each spacer, resolved per `RankDir`.
 
     ```yaml
-    spacer_a_c_rank1: { entry: [50, 98], exit: [50, 103] }  # 5px, downward
+    spacer_a_c_rank1: { entry: [50, 83], exit: [50, 88] }  # 5px, downward
     ```
-  t_rank_gap_entries: |-
-    One `RankGapEntry` per endpoint per gap (`RankGapKey`), with gap side,
-    cross-axis coord, face offset, and `rank_gap_px`.
+  t_edge_grid_rows: |-
+    One row for each column change of an edge, in the `EdgeGridRouter` of a
+    rank gap. Rows are `edge_grid_size` apart.
 
     ```yaml
-    a_c__0:
-      gap (0,1): [ {From,  Low,  x: 50, rank_gap_px: 68},
-                   {SpacerEntry, High, x: 50} ]
-      gap (1,2): [ {SpacerExit,  Low,  x: 50},
-                   {To,    High, x: 56, rank_gap_px: 97} ]
+    # the router between ranks 1 and 2
+    - { edge: b_c__0, row_coordinate: 147.5, column_from: 150, column_to: 44 }
+    - { edge: a_c__0, row_coordinate: 152.5, column_from: 50,  column_to: 56 }
     ```
   t_protrusion_params: |-
-    **Output of protrusion calc.** `from_protrusion`, `to_protrusion`, and
-    per-spacer entry/exit protrusions.
+    **Output of edge routing.** For a routed edge, the distances from the
+    contacts to the first and last rows.
 
     ```yaml
     a_c__0:
-      from_protrusion: 11.0
-      to_protrusion:   11.0          # floored to TO_PROTRUSION_MIN_PX
-      spacer_protrusions: [ { entry: 3.0, exit: 3.0 } ]
+      from_protrusion: 122.5        # 152.5 - 30
+      to_protrusion:    47.5        # 200 - 152.5
     ```
 
   t_svg_path: |-
-    Pass-2 orthogonal path: contacts shifted by **offsets**, stubs extended by
-    **protrusions**, routed through spacers.
+    Pass-2 orthogonal path: contacts shifted by **offsets**, turning on the
+    **edge grid rows**, with rounded corners.
 
     ```text
-    a_c__0:  M 50,30 L 50,41    # from contact + 11px protrusion
-                     L 50,98    # down to spacer
-                     L 56,189   # align to to-contact x=56
-                     L 56,200   # +11px protrusion, then arrow head
+    a_c__0:  M 50,30 L 50,152.5    # down through the spacer to the row
+                     L 56,152.5    # across to the to-contact's column
+                     L 56,200      # down to the arrow head
     ```
 
 # === DATA LINEAGE: which value derives from which === //
@@ -207,18 +204,18 @@ thing_dependencies:
   edge_dep_layout_spacers:
     kind: sequence
     things: [t_taffy_layout, t_spacer_coords]
-  edge_dep_spacers_gap:
+  edge_dep_spacers_rows:
     kind: sequence
-    things: [t_spacer_coords, t_rank_gap_entries]
-  edge_dep_ranks_gap:
+    things: [t_spacer_coords, t_edge_grid_rows]
+  edge_dep_ranks_rows:
     kind: sequence
-    things: [t_node_ranks, t_rank_gap_entries]
-  edge_dep_offsets_gap:
+    things: [t_node_ranks, t_edge_grid_rows]
+  edge_dep_offsets_rows:
     kind: sequence
-    things: [t_offsets, t_rank_gap_entries]
-  edge_dep_gap_params:
+    things: [t_offsets, t_edge_grid_rows]
+  edge_dep_rows_params:
     kind: sequence
-    things: [t_rank_gap_entries, t_protrusion_params]
+    things: [t_edge_grid_rows, t_protrusion_params]
 
   # Outputs -> final path
   edge_dep_offsets_svg:
@@ -246,12 +243,12 @@ thing_interactions:
   txn_spacers:
     kind: sequence
     things: [t_taffy_layout, t_spacer_coords]
-  txn_gap_entries:
+  txn_grid_rows:
     kind: sequence
-    things: [t_spacer_coords, t_rank_gap_entries]
+    things: [t_spacer_coords, t_edge_grid_rows]
   txn_depths:
     kind: sequence
-    things: [t_rank_gap_entries, t_protrusion_params]
+    things: [t_edge_grid_rows, t_protrusion_params]
   txn_svg:
     kind: sequence
     things: [t_protrusion_params, t_svg_path]
@@ -261,10 +258,10 @@ edge_descs:
     `face_offsets_compute` picks label-aligned or slot-based offsets, then
     separates cross-node and gap-transit collisions.
   txn_depths: |-
-    `protrusions_assign` splits each gap's band proportionally between the
-    from / to sides.
+    `EdgeGridRouter::route` orders the rows of each router to reduce
+    crossings, and measures each protrusion up to the row.
 
-# === LOGIC: the two calculators, as ordered process steps === //
+# === LOGIC: offset calculation and edge routing, as ordered process steps === //
 processes:
   proc_offset_calc:
     name: Offset Calculation
@@ -302,39 +299,42 @@ processes:
       proc_offset_step_compute: [txn_offsets]
       proc_offset_step_separate: [txn_offsets]
 
-  proc_protrusion_calc:
-    name: Protrusion Calculation
+  proc_edge_routing:
+    name: Edge Routing
     desc: |-
-      Gives each orthogonal edge a perpendicular stub of distinct depth so
-      parallel routing segments in a shared rank gap do not overlap.
+      Turns each orthogonal edge on a separate row between node ranks, so
+      parallel routing segments do not overlap.
 
-      `ortho_protrusion_calculator::calculate`
+      `edge_grid_router::EdgeGridRouter::route`
     steps:
-      proc_protrusion_step_spacers: Resolve spacer coords
-      proc_protrusion_step_collect: Collect rank-gap entries
-      proc_protrusion_step_assign: Assign protrusion depths
-      proc_protrusion_step_siblings: Adjust for divergent siblings
+      proc_routing_step_spacers: Resolve spacer coords
+      proc_routing_step_columns: Find edge columns
+      proc_routing_step_rows: Assign rows
+      proc_routing_step_protrusions: Set protrusion depths
     process_step_dependencies:
-      proc_protrusion_step_collect: [proc_protrusion_step_spacers]
-      proc_protrusion_step_assign: [proc_protrusion_step_collect]
-      proc_protrusion_step_siblings: [proc_protrusion_step_assign]
+      proc_routing_step_columns: [proc_routing_step_spacers]
+      proc_routing_step_rows: [proc_routing_step_columns]
+      proc_routing_step_protrusions: [proc_routing_step_rows]
     step_descs:
-      proc_protrusion_step_spacers: |-
+      proc_routing_step_spacers: |-
         Resolve each spacer's entry / exit point for the diagram's `RankDir`.
-      proc_protrusion_step_collect: |-
-        Register a `RankGapEntry` for every from / to / spacer endpoint,
-        bucketed by `RankGapKey` and gap side.
-      proc_protrusion_step_assign: |-
-        Per gap, cap the band at `MAX_GAP_FRACTION`, split proportionally
-        between sides, and assign distinct deepest-first depths.
-      proc_protrusion_step_siblings: |-
-        Raise protrusions to clear same-rank divergent-ancestor siblings;
-        skipped for the `to` side of spacer-crossing edges.
+      proc_routing_step_columns: |-
+        An edge's columns are the `from` contact, each spacer, and the `to`
+        contact. A contact that is alone on its face moves onto the
+        neighbouring column, so the edge is straight.
+      proc_routing_step_rows: |-
+        Each column change takes a row in one of the edge's routers, and
+        `EdgeGridRowOrder` orders the rows. `EdgeGridRouterBuilder` reserves
+        the rows before layout.
+      proc_routing_step_protrusions: |-
+        A routed edge's protrusions end on the first and last rows.
+        `OrthoProtrusionCalculator` handles the other edges, e.g. a self loop
+        on a side face.
     step_thing_interactions:
-      proc_protrusion_step_spacers: [txn_spacers]
-      proc_protrusion_step_collect: [txn_gap_entries]
-      proc_protrusion_step_assign: [txn_depths]
-      proc_protrusion_step_siblings: [txn_depths]
+      proc_routing_step_spacers: [txn_spacers]
+      proc_routing_step_columns: [txn_grid_rows]
+      proc_routing_step_rows: [txn_grid_rows]
+      proc_routing_step_protrusions: [txn_depths]
 
 render_options:
   rank_dir: top_to_bottom

@@ -6,7 +6,7 @@ use crate::TaffyNodeAbsoluteCoordinatesCalculator;
 use super::{
     process_step_heights::{self, ProcessStepsHeight},
     svg_node_build_context::SvgProcessInfoBuildContext,
-    SvgNodeRectPathBuilder,
+    ProcessStepHeightsCalculator, SvgNodeRectPathBuilder,
 };
 
 /// Builds [`SvgProcessInfo`] values for process nodes in the IR diagram.
@@ -35,7 +35,8 @@ impl SvgProcessInfoBuilder {
             TaffyNodeAbsoluteCoordinatesCalculator::calculate(taffy_tree, taffy_node_id, layout).y;
 
         let width = layout.size.width;
-        let height_expanded = layout.size.height.min(layout.content_size.height);
+        let height_expanded =
+            ProcessStepHeightsCalculator::layout_height_clamped_to_content(layout);
 
         // Get the node shape (corner radii)
         let node_shape = ir_diagram

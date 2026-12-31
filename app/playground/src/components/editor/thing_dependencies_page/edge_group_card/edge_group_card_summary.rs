@@ -7,7 +7,12 @@
 //! [`EdgeGroupCard`]: super::EdgeGroupCard
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{
+        button::button, div::div, span::span, GlobalAttributesExtension,
+        GlobalAttributesTabindexExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props},
     signals::{Signal, WritableExt},
 };
 use disposition::input_model::InputDiagram;

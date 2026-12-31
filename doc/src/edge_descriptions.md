@@ -93,6 +93,65 @@ the exception when the divergent ancestors share a rank.
 
 ## Same-Rank (Cycle Edge) Placement
 
+### U-Shaped Edges
+
+An orthogonal edge that leaves and enters the same face of two same-rank nodes, e.g. `Top` and
+`Top`, turns in the gap beside the rank. The `edge_description_container` of a U-shaped edge is
+interleaved between rank containers in that gap, and stacks its boxes along the rank axis, so that
+`taffy` reserves space for each box.
+
+A self loop's description is placed the same way, for every edge curvature. The divergent ancestor
+at both ends of a self loop is the looping node.
+
+A rank gap is laid out in this order, from one rank to the next, so that each description is next
+to the nodes of its edge:
+
+1. Router for the U-shaped edges of the first rank.
+2. Descriptions of the U-shaped edges of the first rank.
+3. Descriptions of edges between ranks.
+4. Router for edges between ranks.
+5. Descriptions of the U-shaped edges of the next rank.
+6. Router for the U-shaped edges of the next rank.
+
+Routers that don't have a description container between them are one router.
+
+The boxes are positioned after layout by `EdgeGridDescPlacer`, as part of orthogonal edge routing.
+Along the cross axis, each box is centred on its edge's turn, within the box's container.
+
+Along the rank axis, the boxes of a container and the rows of their U-shaped edges are moved as near
+to the nodes as there is room for:
+
+- The first row stays `TO_PROTRUSION_MIN_PX + ARC_RADIUS` beyond the tallest node in the rank, so
+  that other edges can turn past every node in the rank.
+- A box is not moved over a node, an edge label, a description of an edge that is not U-shaped, or a
+  curved U-shaped edge.
+
+The row that a U-shaped edge turns on is between the node and the box, so the edge's legs don't
+reach the box. The edge path is not threaded through the box.
+
+Orthogonal edges between ranks are routed around the boxes:
+
+- An edge that turns in the gap turns on the side of the boxes that keeps the edge clear, e.g.
+  after the boxes when the column before them is under a box.
+- An edge that cannot be kept clear that way, e.g. a straight edge, turns before the boxes, passes
+  them on a clear column, and turns back after them.
+
+Moving a description towards its node leaves the space it was laid out in empty. After routing,
+`IrToTaffyBuilder` uses `UTurnDescSpaceReclaimer` to pull the content after each moved description up
+by the distance moved, and computes the layout a second time. The padding and flex gap between a
+moved description and the item beside it are reduced at the same time, keeping room for an arrow head
+(15 px). Space next to an edge router is kept, because edges turn there.
+
+An edge that turns early to get past a box travels further along its next column. That column is
+moved at least two grid sizes from the columns of other edges by `EdgeGridColumnClearance`.
+
+Curved edges are not routed around the boxes.
+
+The rest of this section describes edges that pass between two same-rank nodes, and other edges that
+are not orthogonal.
+
+### Edges Between Siblings
+
 When an edge's divergent ancestors share a rank -- a cycle edge, e.g. a
 `cyclic` dependency group, or any edge (dependency or interaction) between two
 nodes that a dependency cycle placed on the same rank -- there is no gap
@@ -166,9 +225,8 @@ cross-rank edges.
 ## Description Contact Waypoint
 
 `description_contact_resolve` branches on
-`EdgeDescriptionTaffyNodes::is_cross_rank` (`true` for
-`EdgeDescPosition::BetweenRanks`, `false` for `EdgeDescPosition::SameRank`).
-In both cases, the description box sits directly *on* the connection between
+`EdgeDescriptionTaffyNodes::placement`. An `EdgeDescPlacement::BesideUTurn` box does not have a
+waypoint. For `BetweenRanks` and `BetweenSiblings`, the description box sits directly *on* the connection between
 the edge's two divergent ancestors -- between ranks for a cross-rank edge, or
 directly between the two same-ranked siblings for a same-rank (cycle) edge --
 so in both cases the path threads *through* the box (`entry != exit`), the

@@ -1,0 +1,25 @@
+things:
+  t_a: {}
+  t_b: {}
+  t_c: {}
+thing_dependencies:
+  edge_dep__t_a__t_b:
+    kind: cyclic
+    things:
+    - t_a
+    - t_b
+  edge_dep__t_a__t_c:
+    kind: sequence
+    things:
+    - t_a
+    - t_c
+  edge_dep__t_b__t_c:
+    kind: cyclic
+    things:
+    - t_b
+    - t_c
+  edge_dep__t_c__t_a:
+    kind: sequence
+    things:
+    - t_c
+    - t_a

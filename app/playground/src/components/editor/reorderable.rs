@@ -29,7 +29,8 @@
 use dioxus::{
     document,
     hooks::use_effect,
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    html::{div::div, span::span, GlobalAttributesExtension, GlobalAttributesTitleExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props},
     signals::{ReadableExt, Signal, WritableExt},
 };
 

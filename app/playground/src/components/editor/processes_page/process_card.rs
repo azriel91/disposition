@@ -28,7 +28,9 @@ mod process_card_field_steps_row;
 mod process_card_summary;
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{div::div, span::span, GlobalAttributesExtension, GlobalAttributesTabindexExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props},
     signals::{ReadableExt, Signal, WritableExt},
 };
 use disposition::input_model::InputDiagram;

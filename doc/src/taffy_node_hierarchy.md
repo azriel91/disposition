@@ -214,6 +214,39 @@ Any other edge whose rank span crosses the position of this container receives a
 `EdgeSpacer` leaf child inside the container (see `edge_spacers.md`).
 
 
+## Edge Grid Routers
+
+An **edge grid router** is an empty leaf that makes room between two node ranks for the edges that cross the gap.
+
+```yaml
+ThingsContainer:          # or TagsContainer / ProcessesContainer / wrapper_node
+  rank_container_0:
+    # [diagram nodes at rank 0]
+  edge_description_container: # if the gap has edge descriptions
+  edge_grid_router_0:         # one row per edge crossing the gap
+  rank_container_1:
+    # [diagram nodes at rank 1]
+```
+
+The router is as long as `2 * 11 + (rows - 1) * edge_grid_size` px along the rank axis, where the 11 px at each end keeps bends clear of arrow heads. It stretches across its parent on the cross axis.
+
+A gap with descriptions of U-shaped edges has up to three routers, so that each description is next to its edge's nodes. The router between a rank and the descriptions of the rank's U-shaped edges is `TO_PROTRUSION_MIN_PX + ARC_RADIUS + rows * edge_grid_size` px long. See [U-Shaped Edges](edge_descriptions.md#u-shaped-edges) for the order of the items.
+
+A router sits in one of three places:
+
+- **Between two items**: the space between the items is the larger of the flex `gap` and the router's length.
+- **Before the first item**: the parent grows by the router's length.
+- **After the last item**: the parent grows by the router's length.
+
+The last two apply when edges turn outside the first or last rank, e.g. a self loop. A container's label counts as an item when the label and the ranks are siblings.
+
+`EdgeGridRouterBuilder::gaps_overlap` sets a `-gap` margin on the item next to each router. The margin is not set on the router, because `taffy` sizes a parent wrongly when an item's size plus margins is negative.
+
+For a router between two items, `center_offset` moves its rows to the middle of the space between the two items.
+
+`TaffyNodeMappings::edge_grid_router_taffy_nodes` lists each router with the edges that have a row in it. See [Edge Grid Routing](edge_paths.md#edge-grid-routing) for how rows are assigned to edges.
+
+
 ## Envelope Node
 
 Every diagram node is wrapped in an **envelope node** -- a CSS Grid container that reserves

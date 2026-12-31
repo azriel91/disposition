@@ -3,10 +3,12 @@
 //! Renders the current pipeline status messages (info, warnings, errors)
 //! in the editor sidebar.
 
+use dioxus::html::{h3::h3, li::li};
 use std::hash::{DefaultHasher, Hasher};
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    html::{div::div, ul::ul, GlobalAttributesExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props},
     signals::{Memo, ReadableExt},
 };
 

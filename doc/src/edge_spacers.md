@@ -13,7 +13,7 @@ as waypoints to route the edge around intermediate nodes.
 Edges drawn with a direct curvature (`EdgeCurvature::is_direct()`, i.e. the `DirectStraight` /
 `DirectCurved` variants) bypass spacers entirely. Their spacer taffy nodes are still inserted so the
 tree structure is unchanged, but `EdgeSpacerBuilder::edge_spacer_length` returns `0.0` for them
-instead of `EDGE_SPACER_LENGTH`, so they reserve no layout space. The effective curvature is selected
+instead of `RenderOptions::edge_grid_size`, so they reserve no layout space. The effective curvature is selected
 per edge from `RenderOptions::dependency_edge_curvature` /
 `RenderOptions::interaction_edge_curvature` based on whether the edge is a dependency or interaction
 edge.
@@ -125,6 +125,10 @@ sibling children within the container.
 
 ### 3. Edge Description Container Spacers
 
+Containers of descriptions beside U-shaped edges (`EdgeDescPlacement::BesideUTurn`) don't get
+spacers. Their boxes are positioned after layout, and `EdgeGridRouter` routes orthogonal edges around
+the boxes.
+
 Built by `EdgeSpacerBuilder::build_edge_desc_container_spacers`. For a **cross-rank**
 (`BetweenRanks`) container, used when an edge's rank span `[rank_low, rank_high)` crosses the
 position `rank_P` of an `edge_description_container` that belongs to a **different** described edge
@@ -141,6 +145,9 @@ bends directly to the description box's own resolved rect, via
 [edge_descriptions.md](edge_descriptions.md)). That contact is applied to the owning edge's path
 **unconditionally**, regardless of `EdgeCurvature::is_direct()` -- unlike every other spacer kind
 here, which direct-curvature edges bypass entirely.
+
+U-shaped edges do not receive same-rank crossing spacers. A U-shaped edge has the same `from` and
+`to` face in `edge_face_assignments`, e.g. `Top` and `Top`, and passes beside the whole rank.
 
 A same-rank crossing spacer is tracked in a **separate** list,
 `same_rank_edge_desc_container_spacer_taffy_node_ids`, and its `EdgeSpacerCtx` carries this edge's
@@ -191,10 +198,8 @@ Scope and behaviour differ from the other kinds in three ways:
 - **Stored in `text_content_spacer_taffy_node_ids`**, merged as a routing waypoint and ordered by
   main-axis coordinate (the label sits above rank 0, so it is the first waypoint).
 
-To keep the return jogs (text-band column back to each edge's rank column) at visually distinct
-depths, the text `Row` is given a **bottom margin** of `N * TEXT_CONTENT_SPACER_GAP_PX` (where `N`
-is the number of text spacers), enlarging only the label -> rank-0 gap so the protrusion band has
-room to stagger one jog depth per edge.
+Each edge turns back to its rank column on a separate row of the
+[edge grid router](edge_paths.md#edge-grid-routing) after the label.
 
 > Note: appending the spacers grows the node's width by more than the bare spacer + gap sum, due to
 > a taffy slack-distribution quirk in the text `Row` that has not been fully pinned down. This is

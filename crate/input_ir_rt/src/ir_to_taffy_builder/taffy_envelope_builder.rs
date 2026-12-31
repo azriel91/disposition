@@ -165,7 +165,7 @@ impl TaffyEnvelopeBuilder {
                     flex_direction: FlexDirection::Row,
                     grid_row: line(1),
                     grid_column: line(2),
-                    justify_content: Some(JustifyContent::SpaceEvenly),
+                    justify_content: JustifyContent::SPACE_EVENLY,
                     padding: Rect {
                         left: NODE_SIDE_PADDING_PX,
                         right: NODE_SIDE_PADDING_PX,
@@ -195,7 +195,7 @@ impl TaffyEnvelopeBuilder {
                     flex_direction: FlexDirection::Column,
                     grid_row: line(2),
                     grid_column: line(1),
-                    justify_content: Some(JustifyContent::SpaceEvenly),
+                    justify_content: JustifyContent::SPACE_EVENLY,
                     padding: Rect {
                         left: md_content_node_padding,
                         right: md_content_node_padding,
@@ -252,7 +252,7 @@ impl TaffyEnvelopeBuilder {
                     flex_direction: FlexDirection::Column,
                     grid_row: line(2),
                     grid_column: line(3),
-                    justify_content: Some(JustifyContent::SpaceEvenly),
+                    justify_content: JustifyContent::SPACE_EVENLY,
                     padding: Rect {
                         left: md_content_node_padding,
                         right: md_content_node_padding,
@@ -283,7 +283,7 @@ impl TaffyEnvelopeBuilder {
                     flex_direction: FlexDirection::Row,
                     grid_row: line(3),
                     grid_column: line(2),
-                    justify_content: Some(JustifyContent::SpaceEvenly),
+                    justify_content: JustifyContent::SPACE_EVENLY,
                     padding: Rect {
                         left: NODE_SIDE_PADDING_PX,
                         right: NODE_SIDE_PADDING_PX,

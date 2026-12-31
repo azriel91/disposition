@@ -1,0 +1,16 @@
+# An edge between ranks runs straight through the gap where a self loop's
+# description is, so the edge has to be routed around the description.
+things:
+  t_a: {}
+  t_b: {}
+
+thing_dependencies:
+  edge_dep__t_a__t_a:
+    kind: cyclic
+    things: [t_a]
+  edge_dep__t_a__t_b:
+    kind: sequence
+    things: [t_a, t_b]
+
+edge_descs:
+  edge_dep__t_a__t_a__0: "a self loop with a wide description"

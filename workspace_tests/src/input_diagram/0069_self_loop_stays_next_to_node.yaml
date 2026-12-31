@@ -1,0 +1,50 @@
+# A self loop with a description, in the same rank gap as a described edge
+# between ranks. The self loop and its description stay next to their node.
+things:
+  t_config: {}
+  t_db: {}
+  t_cache: {}
+  t_api: {}
+  t_app: {}
+thing_names:
+  t_config: "Config"
+  t_db: "Database"
+  t_cache: "Cache"
+  t_api: "API Server"
+  t_app: "Application"
+
+thing_dependencies:
+  # `sequence`: the app depends on the API server.
+  edge_dep_api_app:
+    kind: sequence
+    things:
+      - t_api
+      - t_app
+  # `sequence`: the API server depends on the database.
+  edge_dep_db_api:
+    kind: sequence
+    things:
+      - t_db
+      - t_api
+  # `sequence`: the API server depends on its config.
+  edge_dep_config_api:
+    kind: sequence
+    things:
+      - t_config
+      - t_api
+  # `symmetric`: the cache and database stay in sync (no direction).
+  edge_dep_cache_db:
+    kind: symmetric
+    things:
+      - t_cache
+      - t_db
+  # `cyclic`: the config reloads itself.
+  edge_dep_config_config:
+    kind: cyclic
+    things:
+      - t_config
+
+edge_descs:
+  edge_dep_db_api: "reads / writes"
+  edge_dep_cache_db: "in sync"
+  edge_dep_config_config: "hot reload"

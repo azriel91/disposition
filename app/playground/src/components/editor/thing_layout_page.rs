@@ -15,9 +15,15 @@ mod thing_layout_row;
 mod thing_layout_rows;
 
 use dioxus::{
+    events::EventsExtension,
     hooks::use_signal,
+    html::{
+        button::button, datalist::datalist, div::div, h3::h3, input::input, option::option, p::p,
+        GlobalAttributesExtension, GlobalAttributesTitleExtension,
+    },
     prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Event, Key, Props,
+        component, dioxus_signals, dioxus_vdom, html, rsx, ButtonExtension, Element, Event,
+        InputExtension, Key, NamedKey, OptionExtension, Props,
     },
     signals::{ReadableExt, Signal, WritableExt},
 };
@@ -311,7 +317,7 @@ pub fn ThingLayoutPage(input_diagram: Signal<InputDiagram<'static>>) -> Element 
                                 onkeydown: {
                                     let valid_ids_for_enter = valid_ids_clone.clone();
                                     move |evt: Event<dioxus::html::KeyboardData>| {
-                                        if evt.key() == Key::Enter {
+                                        if evt.key() == Key::Named(NamedKey::Enter) {
                                             evt.prevent_default();
                                             let value = add_input_value.read().clone();
                                             if valid_ids_for_enter.contains(&value) {

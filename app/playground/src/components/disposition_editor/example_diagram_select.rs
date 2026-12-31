@@ -5,8 +5,12 @@
 //! deserialized, and written into the [`InputDiagram`] signal.
 
 use dioxus::{
+    events::EventsExtension,
+    html::{
+        option::option, select::select, GlobalAttributesExtension, GlobalAttributesTitleExtension,
+    },
     prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, rsx, spawn, Element, Props,
+        component, dioxus_signals, dioxus_vdom, html, rsx, spawn, Element, OptionExtension, Props,
     },
     signals::{Signal, WritableExt},
 };

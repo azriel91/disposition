@@ -663,12 +663,17 @@
       ]
     },
     "RenderOptions": {
-      "description": "Options that control how the diagram is rendered.\n\n# Examples\n\n```rust\nuse disposition_model_common::RenderOptions;\n\nuse disposition_model_common::edge::EdgeCurvature;\n\nlet render_options = RenderOptions::default();\nassert_eq!(render_options.rank_dir, Default::default());\nassert_eq!(render_options.process_render_collapse, Default::default());\nassert_eq!(\n    render_options.dependency_edge_curvature,\n    EdgeCurvature::Orthogonal\n);\nassert_eq!(\n    render_options.interaction_edge_curvature,\n    EdgeCurvature::DirectCurved\n);\nassert_eq!(render_options.interaction_edge_halo, Default::default());\nassert_eq!(render_options.interaction_edge_animation_millis_per_px, 3.0);\n```",
+      "description": "Options that control how the diagram is rendered.\n\n# Examples\n\n```rust\nuse disposition_model_common::RenderOptions;\n\nuse disposition_model_common::edge::EdgeCurvature;\n\nlet render_options = RenderOptions::default();\nassert_eq!(render_options.rank_dir, Default::default());\nassert_eq!(render_options.process_render_collapse, Default::default());\nassert_eq!(\n    render_options.dependency_edge_curvature,\n    EdgeCurvature::Orthogonal\n);\nassert_eq!(\n    render_options.interaction_edge_curvature,\n    EdgeCurvature::DirectCurved\n);\nassert_eq!(render_options.interaction_edge_halo, Default::default());\nassert_eq!(render_options.interaction_edge_animation_millis_per_px, 3.0);\nassert_eq!(render_options.edge_grid_size, 5.0);\n```",
       "type": "object",
       "properties": {
         "dependency_edge_curvature": {
           "description": "Controls how dependency edge paths are drawn between nodes.\n\n* `EdgeCurvature::Curved`: edges use smooth bezier curves.\n* `EdgeCurvature::Orthogonal`: edges use orthogonal 90-degree lines.\n* `EdgeCurvature::DirectStraight`: edges are straight lines that bypass\n  edge spacers.\n* `EdgeCurvature::DirectCurved`: edges are curved lines that bypass edge\n  spacers.",
           "$ref": "#/$defs/EdgeCurvature"
+        },
+        "edge_grid_size": {
+          "description": "Minimum size in pixels of each row and column of the edge grid between\nnode ranks.\n\nOrthogonal edges that cross the gap between two ranks each take a row\nin the gap, so a larger value widens the gap. Read the value through\n[`Self::edge_grid_size_effective`].\n\nExample valid value: `5.0` (the default).",
+          "type": "number",
+          "format": "float"
         },
         "interaction_edge_animation_millis_per_px": {
           "description": "Milliseconds of CSS animation duration per pixel of interaction-edge\ntravel distance, controlling how fast interaction edges animate.\n\nAlso used inversely to convert the end-of-cycle pause duration into\nan equivalent pixel distance, so the same value governs both.\n\nExample valid value: `3.0` (3 milliseconds per pixel -- the default).",

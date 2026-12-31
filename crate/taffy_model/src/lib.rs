@@ -19,8 +19,10 @@ pub use crate::{
     diagram_lod::DiagramLod,
     dimension::Dimension,
     dimension_and_lod::DimensionAndLod,
+    edge_desc_placement::EdgeDescPlacement,
     edge_description_ctx::EdgeDescriptionCtx,
     edge_description_taffy_nodes::EdgeDescriptionTaffyNodes,
+    edge_grid_router_taffy_node::EdgeGridRouterTaffyNode,
     edge_id_to_edge_description_taffy_nodes::EdgeIdToEdgeDescriptionTaffyNodes,
     edge_id_to_edge_label_taffy_node_ids::EdgeIdToEdgeLabelTaffyNodeIds,
     edge_id_to_edge_spacer_taffy_nodes::EdgeIdToEdgeSpacerTaffyNodes,
@@ -59,8 +61,10 @@ pub use crate::{
 mod diagram_lod;
 mod dimension;
 mod dimension_and_lod;
+mod edge_desc_placement;
 mod edge_description_ctx;
 mod edge_description_taffy_nodes;
+mod edge_grid_router_taffy_node;
 mod edge_id_to_edge_description_taffy_nodes;
 mod edge_id_to_edge_label_taffy_node_ids;
 mod edge_id_to_edge_spacer_taffy_nodes;

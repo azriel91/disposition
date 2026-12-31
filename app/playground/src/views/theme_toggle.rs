@@ -4,7 +4,12 @@
 //! Clicking the button toggles between the two colour schemes.
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element},
+    events::EventsExtension,
+    html::{
+        button::button, circle::circle, line::line, path::path, svg::svg,
+        GlobalAttributesExtension, GlobalAttributesTitleExtension, SvgAttributesExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element},
     signals::{ReadableExt, Signal},
 };
 

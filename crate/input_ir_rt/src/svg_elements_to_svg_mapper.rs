@@ -150,7 +150,7 @@ impl SvgElementsToSvgMapper {
     /// - If `input_diagram` cannot be serialized to YAML, the `<source>`
     ///   element is omitted.
     pub fn map_with_input(input_diagram: &InputDiagram<'_>, svg_elements: &SvgElements) -> String {
-        let timestamp = jiff::Zoned::now()
+        let timestamp = jiff::ZonedDateTime::now()
             .strftime("%Y-%m-%d %H:%M:%S%.3f%:z")
             .to_string();
 
@@ -1201,7 +1201,8 @@ impl SvgElementsToSvgMapper {
                     '_' if bracket_depth > 0 && is_parsing_id_or_class => {
                         result.push_str("&#95;");
                     }
-                    // Characters that end an ID or CSS class context (not valid in CSS IDs)
+                    // Characters that end an ID or CSS class context (not valid
+                    // in CSS IDs)
                     ':' | ' ' | ',' | '.' | '>' | '+' | '~' | '(' | ')' | '&'
                         if is_parsing_id_or_class =>
                     {

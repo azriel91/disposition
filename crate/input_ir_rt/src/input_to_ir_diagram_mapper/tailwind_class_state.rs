@@ -887,6 +887,10 @@ impl ColorTarget {
 
     /// Writes the CSS var for the color target to the buffer.
     ///
+    /// The stroke class has a `color:` type hint, because `encre-css` cannot
+    /// tell whether a `var(..)` in `stroke-[..]` is a colour or a width, and
+    /// does not generate a rule without the hint.
+    ///
     /// This is needed because tailwind v4 docs say to use the same
     /// `outline-[..]` syntax for arbitrary widths and arbitrary colors.
     ///
@@ -899,7 +903,7 @@ impl ColorTarget {
     pub(crate) fn write_css_var(self, buffer: &mut String, var_name: &str) -> fmt::Result {
         match self {
             ColorTarget::Fill => write!(buffer, "fill-[var({var_name})]"),
-            ColorTarget::Stroke => write!(buffer, "stroke-[var({var_name})]"),
+            ColorTarget::Stroke => write!(buffer, "stroke-[color:var({var_name})]"),
             ColorTarget::Outline => write!(buffer, "[outline-color:var({var_name})]"),
         }
     }

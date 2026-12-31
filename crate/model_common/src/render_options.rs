@@ -31,6 +31,7 @@ mod process_render_collapse;
 /// );
 /// assert_eq!(render_options.interaction_edge_halo, Default::default());
 /// assert_eq!(render_options.interaction_edge_animation_millis_per_px, 3.0);
+/// assert_eq!(render_options.edge_grid_size, 5.0);
 /// ```
 #[cfg_attr(
     all(feature = "schemars", not(feature = "test")),
@@ -109,9 +110,33 @@ pub struct RenderOptions {
         skip_serializing_if = "interaction_edge_animation_millis_per_px_is_default"
     )]
     pub interaction_edge_animation_millis_per_px: f64,
+
+    /// Minimum size in pixels of each row and column of the edge grid between
+    /// node ranks.
+    ///
+    /// Orthogonal edges that cross the gap between two ranks each take a row
+    /// in the gap, so a larger value widens the gap. Read the value through
+    /// [`Self::edge_grid_size_effective`].
+    ///
+    /// Example valid value: `5.0` (the default).
+    #[serde(
+        default = "edge_grid_size_default",
+        skip_serializing_if = "edge_grid_size_is_default"
+    )]
+    pub edge_grid_size: f32,
 }
 
 impl RenderOptions {
+    /// Returns `edge_grid_size`, or the default of `5.0` when `edge_grid_size`
+    /// is not a positive finite number.
+    pub fn edge_grid_size_effective(&self) -> f32 {
+        if self.edge_grid_size.is_finite() && self.edge_grid_size > 0.0 {
+            self.edge_grid_size
+        } else {
+            edge_grid_size_default()
+        }
+    }
+
     /// Returns `true` if all fields are at their default values.
     pub fn is_default(&self) -> bool {
         self.rank_dir.is_default()
@@ -122,6 +147,7 @@ impl RenderOptions {
             && interaction_edge_animation_millis_per_px_is_default(
                 &self.interaction_edge_animation_millis_per_px,
             )
+            && edge_grid_size_is_default(&self.edge_grid_size)
     }
 }
 
@@ -135,6 +161,7 @@ impl Default for RenderOptions {
             interaction_edge_halo: InteractionEdgeHalo::default(),
             interaction_edge_animation_millis_per_px:
                 interaction_edge_animation_millis_per_px_default(),
+            edge_grid_size: edge_grid_size_default(),
         }
     }
 }
@@ -160,4 +187,14 @@ fn interaction_edge_animation_millis_per_px_default() -> f64 {
 /// default value.
 fn interaction_edge_animation_millis_per_px_is_default(millis_per_px: &f64) -> bool {
     *millis_per_px == interaction_edge_animation_millis_per_px_default()
+}
+
+/// Returns the default `edge_grid_size`: `5.0` pixels.
+fn edge_grid_size_default() -> f32 {
+    5.0
+}
+
+/// Returns `true` if `edge_grid_size` is at its default value.
+fn edge_grid_size_is_default(edge_grid_size: &f32) -> bool {
+    *edge_grid_size == edge_grid_size_default()
 }

@@ -1,5 +1,9 @@
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    html::{div::div, label::label, textarea::textarea, GlobalAttributesExtension},
+    prelude::{
+        component, dioxus_signals, dioxus_vdom, html, rsx, Element, LabelExtension, Props,
+        TextareaExtension,
+    },
     signals::{ReadSignal, ReadableExt},
 };
 

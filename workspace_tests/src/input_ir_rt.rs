@@ -151,6 +151,29 @@ pub(crate) const INPUT_DIAGRAM_0061_SAME_RANK_DESC_CONTAINERS_MULTIPLE_OVERLAPPI
 pub(crate) const INPUT_DIAGRAM_0062_EDGES_FROM_HIGHER_RANK_TO_LOWER_RANK: &str =
     include_str!("input_diagram/0062_edges_from_higher_rank_to_lower_rank.yaml");
 
+pub(crate) const INPUT_DIAGRAM_0063_EDGES_BETWEEN_ADJACENT_SAME_RANK_NODES: &str =
+    include_str!("input_diagram/0063_edges_between_adjacent_same_rank_nodes.yaml");
+
+pub(crate) const INPUT_DIAGRAM_0064_U_SHAPED_EDGES_WITH_EDGE_DESCRIPTION: &str =
+    include_str!("input_diagram/0064_u_shaped_edges_with_edge_description.yaml");
+
+pub(crate) const INPUT_DIAGRAM_0065_U_SHAPED_EDGE_WITH_DESCRIPTION: &str =
+    include_str!("input_diagram/0065_u_shaped_edge_with_description.yaml");
+
+pub(crate) const INPUT_DIAGRAM_0066_SELF_LOOPS_WITH_EDGE_DESCRIPTIONS: &str =
+    include_str!("input_diagram/0066_self_loops_with_edge_descriptions.yaml");
+
+pub(crate) const INPUT_DIAGRAM_0067_U_SHAPED_EDGE_DESCRIPTIONS_FROM_ADJACENT_RANKS: &str =
+    include_str!("input_diagram/0067_u_shaped_edge_descriptions_from_adjacent_ranks.yaml");
+
+pub(crate) const INPUT_DIAGRAM_0068_EDGE_BETWEEN_RANKS_PAST_EDGE_DESCRIPTION: &str =
+    include_str!("input_diagram/0068_edge_between_ranks_past_edge_description.yaml");
+
+pub(crate) const INPUT_DIAGRAM_0069_SELF_LOOP_STAYS_NEXT_TO_NODE: &str =
+    include_str!("input_diagram/0069_self_loop_stays_next_to_node.yaml");
+pub(crate) const INPUT_DIAGRAM_0070_EDGES_TURN_AT_DIFFERENT_DEPTHS: &str =
+    include_str!("input_diagram/0070_edges_turn_at_different_depths.yaml");
+
 mod diagram_generator;
 mod input_diagram_merger;
 mod input_to_ir_diagram_mapper;

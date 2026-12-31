@@ -7,8 +7,9 @@ use disposition_ir_model::{
 use disposition_model_common::Map;
 use disposition_taffy_model::{
     taffy::{self, AvailableSpace, Size, TaffyTree},
-    DimensionAndLod, EdgeDescriptionTaffyNodes, EdgeSpacerTaffyNodes, IrToTaffyError,
-    MdNodeTaffyIds, ProcessesIncluded, TaffyNodeKind, TaffyNodeMappings, TEXT_FONT_SIZE,
+    Dimension, DimensionAndLod, EdgeDescriptionTaffyNodes, EdgeSpacerTaffyNodes, IrToTaffyError,
+    MdNodeTaffyIds, ProcessesIncluded, TaffyNodeCtx, TaffyNodeKind, TaffyNodeMappings,
+    TEXT_FONT_SIZE,
 };
 use typed_builder::TypedBuilder;
 
@@ -18,6 +19,7 @@ pub(crate) use self::edge_spacer_builder::LcaDepthCalculator;
 
 use self::{
     edge_description_builder::{EdgeDescriptionBuildResult, EdgeDescriptionBuilder},
+    edge_grid_router_builder::{EdgeGridLevel, EdgeGridRouterBuilder},
     edge_label_builder::EdgeLabelBuilder,
     edge_spacer_builder::EdgeSpacerBuilder,
     highlighted_spans_computer::HighlightedSpansComputer,
@@ -28,9 +30,11 @@ use self::{
     taffy_diagram_node_builder::{FirstLevelNodesBuilt, TaffyDiagramNodeBuilder},
     taffy_node_build_context::NodeMeasureContext,
     text_measure::MONOSPACE_CHAR_WIDTH_RATIO,
+    u_turn_desc_space_reclaimer::UTurnDescSpaceReclaimer,
 };
 
 mod edge_description_builder;
+mod edge_grid_router_builder;
 mod edge_label_builder;
 mod edge_spacer_builder;
 mod highlighted_spans_computer;
@@ -45,6 +49,7 @@ mod taffy_diagram_node_builder;
 mod taffy_envelope_builder;
 mod taffy_node_build_context;
 mod text_measure;
+mod u_turn_desc_space_reclaimer;
 
 /// Maps an intermediate representation diagram to a `TaffyNodeMappings`.
 ///
@@ -185,6 +190,7 @@ impl IrToTaffyBuilder<'_> {
             process_step_graphs,
             node_nesting_infos,
             node_face_edges,
+            edge_face_assignments,
             edge_groups,
             edge_labels,
             edge_id_to_endpoint_node_ids: &edge_id_to_endpoint_node_ids,
@@ -195,6 +201,8 @@ impl IrToTaffyBuilder<'_> {
             node_md_texts: &node_md_texts,
             interaction_edge_halo_stroke_width: interaction_edge_halo.stroke_width,
         };
+
+        let mut edge_grid_router_taffy_nodes = Vec::new();
 
         let FirstLevelNodesBuilt {
             entity_type_to_rank_nodes: node_rank_to_nodes_by_entity_type,
@@ -208,6 +216,7 @@ impl IrToTaffyBuilder<'_> {
                 node_id_to_envelope_taffy_node: &mut node_id_to_envelope_taffy_node,
                 edge_label_leaf_builts: &mut edge_label_leaf_builts,
                 md_node_taffy_ids: &mut md_node_taffy_ids,
+                edge_grid_router_taffy_nodes: &mut edge_grid_router_taffy_nodes,
             };
             TaffyDiagramNodeBuilder::build_first_level_nodes(ctx, &mut state, processes_included)
         };
@@ -300,8 +309,9 @@ impl IrToTaffyBuilder<'_> {
 
         let EdgeDescriptionBuildResult {
             edge_description_taffy_nodes: thing_edge_desc_taffy_nodes,
-            position_to_container_ids: thing_position_to_container_ids,
+            position_to_container_ids: mut thing_position_to_container_ids,
             same_rank_position_to_container_ids: thing_same_rank_position_to_container_ids,
+            u_turn_container_ids: thing_u_turn_container_ids,
         } = EdgeDescriptionBuilder::build(
             ctx,
             &mut taffy_tree,
@@ -312,8 +322,9 @@ impl IrToTaffyBuilder<'_> {
         );
         let EdgeDescriptionBuildResult {
             edge_description_taffy_nodes: tag_edge_desc_taffy_nodes,
-            position_to_container_ids: tag_position_to_container_ids,
+            position_to_container_ids: mut tag_position_to_container_ids,
             same_rank_position_to_container_ids: tag_same_rank_position_to_container_ids,
+            u_turn_container_ids: tag_u_turn_container_ids,
         } = EdgeDescriptionBuilder::build(
             ctx,
             &mut taffy_tree,
@@ -324,8 +335,9 @@ impl IrToTaffyBuilder<'_> {
         );
         let EdgeDescriptionBuildResult {
             edge_description_taffy_nodes: process_edge_desc_taffy_nodes,
-            position_to_container_ids: process_position_to_container_ids,
+            position_to_container_ids: mut process_position_to_container_ids,
             same_rank_position_to_container_ids: process_same_rank_position_to_container_ids,
+            u_turn_container_ids: process_u_turn_container_ids,
         } = EdgeDescriptionBuilder::build(
             ctx,
             &mut taffy_tree,
@@ -377,6 +389,81 @@ impl IrToTaffyBuilder<'_> {
             }
         }
 
+        // === Insert edge grid routers between the top level ranks === //
+        //
+        // Must run after the edge_description_containers are positioned, so
+        // that each router follows the description box in its gap.
+        {
+            let mut state = TaffyBuildState {
+                taffy_tree: &mut taffy_tree,
+                node_id_to_taffy: &mut node_id_to_taffy,
+                taffy_id_to_node: &mut taffy_id_to_node,
+                taffy_id_to_kind: &mut taffy_id_to_kind,
+                node_id_to_envelope_taffy_node: &mut node_id_to_envelope_taffy_node,
+                edge_label_leaf_builts: &mut edge_label_leaf_builts,
+                md_node_taffy_ids: &mut md_node_taffy_ids,
+                edge_grid_router_taffy_nodes: &mut edge_grid_router_taffy_nodes,
+            };
+            [
+                (
+                    NodeInbuilt::ThingsContainer,
+                    &EntityType::ThingDefault,
+                    &thing_rank_to_taffy_ids,
+                    &thing_rank_container_style,
+                    &mut thing_position_to_container_ids,
+                    &thing_u_turn_container_ids,
+                ),
+                (
+                    NodeInbuilt::TagsContainer,
+                    &EntityType::TagDefault,
+                    &tag_rank_to_taffy_ids,
+                    &tag_rank_container_style,
+                    &mut tag_position_to_container_ids,
+                    &tag_u_turn_container_ids,
+                ),
+                (
+                    NodeInbuilt::ProcessesContainer,
+                    &EntityType::ProcessDefault,
+                    &process_rank_to_taffy_ids,
+                    &process_rank_container_style,
+                    &mut process_position_to_container_ids,
+                    &process_u_turn_container_ids,
+                ),
+            ]
+            .into_iter()
+            .for_each(
+                |(
+                    node_inbuilt,
+                    entity_type,
+                    rank_to_taffy_ids,
+                    rank_container_style,
+                    position_to_container_ids,
+                    u_turn_container_ids,
+                )| {
+                    let ranks = rank_to_taffy_ids.keys().copied().collect::<Vec<_>>();
+                    let edge_grid_level = EdgeGridLevel::Inbuilt {
+                        node_inbuilt,
+                        entity_type,
+                    };
+                    EdgeGridRouterBuilder::build(
+                        ctx,
+                        &mut state,
+                        edge_grid_level,
+                        &ranks,
+                        rank_container_style.flex_direction,
+                        position_to_container_ids,
+                        u_turn_container_ids,
+                    );
+                },
+            );
+        }
+
+        let rank_flex_directions = [
+            thing_rank_container_style.flex_direction,
+            tag_rank_container_style.flex_direction,
+            process_rank_container_style.flex_direction,
+        ];
+
         // Create rank sub-containers for top-level nodes, mirroring the
         // rank-based child container logic used inside
         // `TaffyDiagramNodeBuilder::build_node_with_child_hierarchy`.
@@ -412,6 +499,27 @@ impl IrToTaffyBuilder<'_> {
                 &mut taffy_id_to_kind,
             );
 
+        [
+            (NodeInbuilt::ThingsContainer, &thing_rank_container_ids),
+            (NodeInbuilt::TagsContainer, &tag_rank_container_ids),
+            (NodeInbuilt::ProcessesContainer, &process_rank_container_ids),
+        ]
+        .into_iter()
+        .zip(rank_flex_directions)
+        .for_each(
+            |((node_inbuilt, rank_container_ids), rank_flex_direction)| {
+                let layout_id = node_inbuilt.id();
+                EdgeGridRouterBuilder::gaps_overlap(
+                    &mut taffy_tree,
+                    node_layouts,
+                    &layout_id,
+                    rank_flex_direction,
+                    rank_container_ids,
+                    &mut edge_grid_router_taffy_nodes,
+                );
+            },
+        );
+
         let node_inbuilt_to_taffy = TaffyContainerBuilder::build(
             &mut taffy_tree,
             &mut taffy_id_to_node,
@@ -433,23 +541,7 @@ impl IrToTaffyBuilder<'_> {
             edge_id_to_endpoint_node_ids: &edge_id_to_endpoint_node_ids,
         };
 
-        taffy_tree
-            .compute_layout_with_measure(
-                root,
-                Size::<AvailableSpace> {
-                    width: AvailableSpace::Definite(dimension.width()),
-                    height: AvailableSpace::Definite(dimension.height()),
-                },
-                |known_dimensions, available_space, _taffy_node_id, taffy_node_ctx, style| {
-                    node_measure_context.size_measure(
-                        known_dimensions,
-                        available_space,
-                        taffy_node_ctx,
-                        style,
-                    )
-                },
-            )
-            .expect("Expected layout computation to succeed.");
+        Self::layout_compute(&mut taffy_tree, root, dimension, &mut node_measure_context);
 
         // Merge collected edge label leaf nodes into the edge label taffy node
         // map now that all envelope nodes have been built.
@@ -513,7 +605,7 @@ impl IrToTaffyBuilder<'_> {
             edge_description_highlighted_spans.insert(edge_id, spans);
         }
 
-        std::iter::once(TaffyNodeMappings {
+        let mut taffy_node_mappings = TaffyNodeMappings {
             taffy_tree,
             node_inbuilt_to_taffy,
             node_id_to_taffy,
@@ -528,6 +620,57 @@ impl IrToTaffyBuilder<'_> {
             md_node_taffy_ids,
             entity_image_spans,
             edge_description_image_spans,
-        })
+            edge_grid_router_taffy_nodes,
+        };
+
+        let is_space_reclaimed =
+            UTurnDescSpaceReclaimer::reclaim(ir_diagram, &mut taffy_node_mappings);
+        if is_space_reclaimed {
+            Self::layout_compute(
+                &mut taffy_node_mappings.taffy_tree,
+                root,
+                dimension,
+                &mut node_measure_context,
+            );
+        }
+
+        std::iter::once(taffy_node_mappings)
+    }
+
+    /// Computes the position and size of every `taffy` node.
+    ///
+    /// Only sizes are measured, without syntax highlighting.
+    fn layout_compute(
+        taffy_tree: &mut TaffyTree<TaffyNodeCtx>,
+        root: taffy::NodeId,
+        dimension: &Dimension,
+        node_measure_context: &mut NodeMeasureContext<'_>,
+    ) {
+        taffy_tree
+            .compute_layout_with_measure(
+                root,
+                Size::<AvailableSpace> {
+                    width: AvailableSpace::Definite(dimension.width()),
+                    height: AvailableSpace::Definite(dimension.height()),
+                },
+                |layout_input, _taffy_node_id, taffy_node_ctx, style| {
+                    // `compute_leaf_layout` applies the node's padding, border,
+                    // and size constraints to the measured content size.
+                    taffy::compute_leaf_layout(
+                        layout_input,
+                        style,
+                        |_calc_handle, _basis| 0.0,
+                        |known_dimensions, available_space| {
+                            node_measure_context.size_measure(
+                                known_dimensions,
+                                available_space,
+                                taffy_node_ctx,
+                                style,
+                            )
+                        },
+                    )
+                },
+            )
+            .expect("Expected layout computation to succeed.");
     }
 }

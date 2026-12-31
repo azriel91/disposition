@@ -5,7 +5,12 @@
 //! settings. Uses radio buttons for each option group.
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{
+        div::div, fieldset::fieldset, h3::h3, input::input, label::label, legend::legend, p::p,
+        GlobalAttributesExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, InputExtension, Props},
     signals::{ReadableExt, Signal, WritableExt},
 };
 use disposition::{
@@ -39,6 +44,8 @@ const RADIO_LABEL_CLASS: &str = "\
 ///   behind interaction edges.
 /// * `interaction_edge_animation_millis_per_px`: how fast interaction edges
 ///   animate, in milliseconds of CSS animation duration per pixel travelled.
+/// * `edge_grid_size`: minimum size in pixels of each row and column of the
+///   edge grid between node ranks.
 #[component]
 pub fn RenderOptionsPage(input_diagram: Signal<InputDiagram<'static>>) -> Element {
     let rank_dir = input_diagram.read().render_options.rank_dir;
@@ -56,6 +63,7 @@ pub fn RenderOptionsPage(input_diagram: Signal<InputDiagram<'static>>) -> Elemen
         .read()
         .render_options
         .interaction_edge_animation_millis_per_px;
+    let edge_grid_size = input_diagram.read().render_options.edge_grid_size;
 
     rsx! {
         div {
@@ -520,6 +528,38 @@ pub fn RenderOptionsPage(input_diagram: Signal<InputDiagram<'static>>) -> Elemen
                         class: "text-xs text-gray-500 pl-6",
                         "Milliseconds of CSS animation duration per pixel of interaction-edge \
                          travel distance. Lower values animate faster. Default: 3.0."
+                    }
+                }
+            }
+
+            // === Edge Grid Size === //
+            fieldset {
+                class: "flex flex-col gap-1",
+
+                legend { class: LABEL_CLASS, "Edge Grid Size" }
+                div {
+                    class: "flex flex-col gap-0.5",
+                    label {
+                        class: "flex flex-row items-center gap-1.5 text-sm text-gray-200",
+                        input {
+                            r#type: "number",
+                            class: INPUT_CLASS,
+                            step: "1",
+                            min: "1",
+                            value: "{edge_grid_size}",
+                            onchange: move |evt: dioxus::events::FormEvent| {
+                                if let Ok(edge_grid_size) = evt.value().parse::<f32>() {
+                                    input_diagram.write().render_options.edge_grid_size =
+                                        edge_grid_size;
+                                }
+                            },
+                        }
+                        "px"
+                    }
+                    p {
+                        class: "text-xs text-gray-500 pl-6",
+                        "Minimum size of each row and column of the edge grid between node \
+                         ranks. Larger values spread orthogonal edges further apart. Default: 5."
                     }
                 }
             }

@@ -42,7 +42,6 @@ use crate::{EdgePathBounds, EdgePathMidpoint, OrthoProtrusionParams};
 ///     ortho_protrusion_params: OrthoProtrusionParams {
 ///         from_protrusion: 61.0,
 ///         to_protrusion: 17.0,
-///         spacer_protrusions: Vec::new(),
 ///     },
 ///     path_midpoint: EdgePathMidpoint { x: 130.0, y: 70.0 },
 ///     path_bounds: EdgePathBounds { x_min: 94.0, x_max: 186.0, y_min: 36.0, y_max: 102.6 },

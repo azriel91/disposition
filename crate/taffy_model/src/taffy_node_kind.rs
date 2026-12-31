@@ -65,6 +65,19 @@ pub enum TaffyNodeKind<'id> {
         /// The rank of the nodes held by this container.
         rank: NodeRank,
     },
+    /// The `EdgeGridRouter` leaf in the gap before or after a rank.
+    ///
+    /// Labelled `{container}_edge_grid_router_{rank_below}`, e.g.
+    /// `_things_container_edge_grid_router_0` for the router after rank 0, or
+    /// `t_outer_edge_grid_router_start` for the router before the first rank.
+    EdgeGridRouter {
+        /// ID of the container whose ranks the router sits between, e.g.
+        /// `t_outer` or `_things_container`.
+        container_id: NodeId<'id>,
+        /// The rank before the router, `None` for the router before the first
+        /// rank.
+        rank_below: Option<NodeRank>,
+    },
 }
 
 impl TaffyNodeKind<'_> {
@@ -85,6 +98,13 @@ impl TaffyNodeKind<'_> {
             Self::FirstLevelRankContainer { node_inbuilt, rank } => {
                 format!("{node_inbuilt}_rank_container_{rank}")
             }
+            Self::EdgeGridRouter {
+                container_id,
+                rank_below,
+            } => match rank_below {
+                Some(rank) => format!("{container_id}_edge_grid_router_{rank}"),
+                None => format!("{container_id}_edge_grid_router_start"),
+            },
         }
     }
 }

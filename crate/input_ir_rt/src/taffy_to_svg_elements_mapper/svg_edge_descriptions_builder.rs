@@ -1,3 +1,5 @@
+use disposition_ir_model::edge::EdgeId;
+use disposition_model_common::Map;
 use disposition_svg_model::{SvgEdgeDescriptionInfo, SvgImageSpan, SvgTextSpan};
 use disposition_taffy_model::{
     EdgeIdToEdgeDescriptionTaffyNodes, EdgeIdToHighlightedSpans, EdgeIdToImageSpans, TaffyNodeCtx,
@@ -19,11 +21,17 @@ pub(super) struct SvgEdgeDescriptionsBuilder;
 impl SvgEdgeDescriptionsBuilder {
     /// Returns a [`Vec`] of [`SvgEdgeDescriptionInfo`] for all edges that have
     /// description spans.
+    ///
+    /// # Parameters
+    ///
+    /// * `edge_description_positions`: top left `(x, y)` of descriptions that
+    ///   are placed after routing, instead of where `taffy` laid them out.
     pub(super) fn build<'id>(
         taffy_tree: &TaffyTree<TaffyNodeCtx>,
         edge_description_taffy_nodes: &EdgeIdToEdgeDescriptionTaffyNodes<'id>,
         edge_description_highlighted_spans: &EdgeIdToHighlightedSpans<'id>,
         edge_description_image_spans: &EdgeIdToImageSpans<'id>,
+        edge_description_positions: &Map<EdgeId<'id>, AbsoluteCoordinates>,
     ) -> Vec<SvgEdgeDescriptionInfo<'id>> {
         edge_description_taffy_nodes
             .iter()
@@ -35,12 +43,16 @@ impl SvgEdgeDescriptionsBuilder {
 
                 let description_taffy_node_id = edge_desc_taffy_nodes.description_taffy_node_id;
                 let layout = taffy_tree.layout(description_taffy_node_id).ok()?;
-                let AbsoluteCoordinates { x, y } =
-                    TaffyNodeAbsoluteCoordinatesCalculator::calculate(
-                        taffy_tree,
-                        description_taffy_node_id,
-                        layout,
-                    );
+                let AbsoluteCoordinates { x, y } = edge_description_positions
+                    .get(edge_id)
+                    .copied()
+                    .unwrap_or_else(|| {
+                        TaffyNodeAbsoluteCoordinatesCalculator::calculate(
+                            taffy_tree,
+                            description_taffy_node_id,
+                            layout,
+                        )
+                    });
 
                 let text_spans: Vec<SvgTextSpan> = spans
                     .iter()

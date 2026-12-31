@@ -4,7 +4,8 @@
 //! `<input list="...">` fields get browser-native autocomplete suggestions.
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    html::{datalist::datalist, option::option, GlobalAttributesExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, OptionExtension, Props},
     signals::{Memo, ReadableExt},
 };
 use disposition::{

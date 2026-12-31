@@ -26,7 +26,7 @@ use dioxus::{
     core::Event,
     document,
     html::KeyboardData,
-    prelude::{Callback, Key, ModifiersInteraction},
+    prelude::{Callback, Key, ModifiersInteraction, NamedKey},
     signals::{Signal, WritableExt},
 };
 
@@ -125,13 +125,13 @@ impl FieldNav {
                 }
 
                 // === Alt+Shift: insert new entry === //
-                Key::ArrowUp if alt && shift => {
+                Key::Named(NamedKey::ArrowUp) if alt && shift => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     on_add.call(index);
                     focus_index.set(Some(index));
                 }
-                Key::ArrowDown if alt && shift => {
+                Key::Named(NamedKey::ArrowDown) if alt && shift => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     let insert_at = index + 1;
@@ -150,7 +150,7 @@ impl FieldNav {
                 }
 
                 // === Alt: reorder === //
-                Key::ArrowUp if alt => {
+                Key::Named(NamedKey::ArrowUp) if alt => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if can_move_up {
@@ -158,7 +158,7 @@ impl FieldNav {
                         focus_index.set(Some(index - 1));
                     }
                 }
-                Key::ArrowDown if alt => {
+                Key::Named(NamedKey::ArrowDown) if alt => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if can_move_down {
@@ -168,14 +168,14 @@ impl FieldNav {
                 }
 
                 // === Ctrl: jump to first / last === //
-                Key::ArrowUp if ctrl => {
+                Key::Named(NamedKey::ArrowUp) if ctrl => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if !is_first {
                         document::eval(&KeyboardNav::js_focus_first_entry(data_attr));
                     }
                 }
-                Key::ArrowDown if ctrl => {
+                Key::Named(NamedKey::ArrowDown) if ctrl => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if !is_last {
@@ -184,14 +184,14 @@ impl FieldNav {
                 }
 
                 // === Plain arrows: prev / next row === //
-                Key::ArrowUp => {
+                Key::Named(NamedKey::ArrowUp) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if !is_first {
                         document::eval(JS_FOCUS_PREV_ROW);
                     }
                 }
-                Key::ArrowDown => {
+                Key::Named(NamedKey::ArrowDown) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     if !is_last {
@@ -200,12 +200,12 @@ impl FieldNav {
                 }
 
                 // === Escape / Enter === //
-                Key::Escape => {
+                Key::Named(NamedKey::Escape) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     document::eval(KeyboardNav::JS_FOCUS_PARENT_SECTION);
                 }
-                Key::Enter => {
+                Key::Named(NamedKey::Enter) => {
                     evt.prevent_default();
                     evt.stop_propagation();
                     document::eval(&KeyboardNav::js_focus_first_field());
@@ -233,16 +233,16 @@ impl FieldNav {
             // use before field_keydown handles the event (which
             // prevents default and may move focus).
             match evt.key() {
-                Key::Tab if evt.modifiers().shift() => {
+                Key::Named(NamedKey::Tab) if evt.modifiers().shift() => {
                     rename_target.set(RenameRefocusTarget::FocusParent);
                 }
-                Key::Tab => {
+                Key::Named(NamedKey::Tab) => {
                     rename_target.set(RenameRefocusTarget::NextField);
                 }
-                Key::Escape => {
+                Key::Named(NamedKey::Escape) => {
                     rename_target.set(RenameRefocusTarget::FocusParent);
                 }
-                Key::Enter => {
+                Key::Named(NamedKey::Enter) => {
                     rename_target.set(RenameRefocusTarget::IdInput);
                 }
                 _ => {}

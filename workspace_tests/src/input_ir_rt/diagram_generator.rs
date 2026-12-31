@@ -82,7 +82,7 @@ fn generate_single_diagram_retains_interactive_focus_css() {
 
 /// The edge-routing diagnostics are populated alongside the SVG elements, and
 /// stay consistent with them: one `edge_entries` record per rendered orthogonal
-/// edge, with matching protrusion params, and every `rank_gap_entries` record
+/// edge, with matching protrusion params, and every `edge_grid_rows` record
 /// references an edge present in `edge_entries`.
 #[test]
 fn generate_populates_consistent_edge_routing_diagnostics() {
@@ -124,21 +124,15 @@ fn generate_populates_consistent_edge_routing_diagnostics() {
             );
         }
 
-        // Every rank-gap entry references an edge present in `edge_entries`.
-        for rank_gap_entry in &edge_routing_diagnostics.rank_gap_entries {
+        // Every edge grid row references an edge present in `edge_entries`.
+        for edge_grid_row in &edge_routing_diagnostics.edge_grid_rows {
             assert!(
                 edge_routing_diagnostics
                     .edge_entries
                     .iter()
-                    .any(|edge_entry| edge_entry.edge_id == rank_gap_entry.edge_id),
-                "rank_gap_entry edge {:?} should resolve to a known edge_entry.",
-                rank_gap_entry.edge_id,
-            );
-            assert!(
-                rank_gap_entry.rank_low <= rank_gap_entry.rank_high,
-                "rank_gap_entry should have rank_low <= rank_high, got {:?} > {:?}",
-                rank_gap_entry.rank_low,
-                rank_gap_entry.rank_high,
+                    .any(|edge_entry| edge_entry.edge_id == edge_grid_row.edge_id),
+                "edge_grid_row edge {:?} should resolve to a known edge_entry.",
+                edge_grid_row.edge_id,
             );
         }
     }

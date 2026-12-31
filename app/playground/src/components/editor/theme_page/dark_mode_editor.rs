@@ -8,7 +8,12 @@
 //! `RootDarkClass` variants of `DarkModeCssSelector`.
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{div::div, h3::h3, input::input, label::label, p::p, GlobalAttributesExtension},
+    prelude::{
+        component, dioxus_signals, dioxus_vdom, html, rsx, Element, InputExtension, LabelExtension,
+        Props,
+    },
     signals::{ReadableExt, Signal, WritableExt},
 };
 use disposition::input_model::{

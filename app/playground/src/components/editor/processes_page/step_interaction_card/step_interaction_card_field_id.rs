@@ -5,7 +5,12 @@
 //! [`StepInteractionCard`]: super::StepInteractionCard
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{
+        button::button, div::div, input::input, GlobalAttributesExtension,
+        GlobalAttributesTabindexExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, InputExtension, Props},
     signals::{Signal, WritableExt},
 };
 use disposition::input_model::InputDiagram;

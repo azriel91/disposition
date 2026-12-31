@@ -4,7 +4,13 @@
 //! clicked, opens the share modal.
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{
+        button::button, line::line, path::path, polyline::polyline, svg::svg,
+        GlobalAttributesExtension, GlobalAttributesTabindexExtension,
+        GlobalAttributesTitleExtension, SvgAttributesExtension,
+    },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props},
     signals::{Signal, WritableExt},
 };
 

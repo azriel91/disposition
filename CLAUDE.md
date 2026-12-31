@@ -2,6 +2,7 @@
 
 Rust SVG diagram generation library with a dioxus web frontend.
 
+
 ## Architecture
 
 1. The main `disposition` crate is a wrapper around sub-crates.
@@ -21,12 +22,46 @@ Rust SVG diagram generation library with a dioxus web frontend.
 8. If you must use "stringly typed" / standard data types (e.g. primitive types, `String`, `Map`, `Vec`, `Set`, etc.), then instead of using tuples, create a new type with field names that indicate what information those types hold. e.g. instead of `(String, Vec<String>)`, use `struct NodeIdToCssClasses { node_id: String, css_classes: Vec<String>, }`
 9. Each type usually is defined in its own snake_case module, e.g. `NodeId` would be in `node_id.rs`.
 10. "Data model" types are usually separate from "logic" types -- so data models can be published without publishing logic. Sometimes logic modules contain supporting data types to pass parameters.
-11. Try and keep functions under 200 lines by extracting logic / components with meaningful names.
+11. Try and keep functions under 150 lines by extracting logic / components with meaningful names.
 12. Avoid non-ascii characters, e.g. "—". Use "--" for elaboration or "`param`: description" in parameter documentation.
 13. Section comments should be written as `// === Section Name === //` instead of a 3 line comment.
 14. Documentation should include example valid values.
 15. Unless a type / component is small, it should be placed in its own module -- often a submodule of the current module.
 16. A module and its submodules would be `foo.rs` and `foo/bar.rs`, not `foo/mod.rs` and `foo/bar.rs`.
+17. Comment / documentation style:
+
+    1. Use one sentence as a topic paragraph; explanations should be in subsequent paragraphs (up to 3 sentences per paragraph). Try and keep it to 1 paragraph, with at most 3 paragraphs if clarification is needed.
+    2. Paragraphs in comments should not exceed 4 wrapped lines, as it is visually hard to track where one is reading.
+    3. Instead of "X qualifying sentence: The explanation", write "The explanation".
+    4. Instead of "X needs no Y", write "X does not need Y".
+    5. Instead of "This is X, never Y.", write "This is X."
+    6. Instead of "X ", write "This is X."
+    7. Exclude words like "own", "actually", "itself".
+    8. Surround file names / library names with backticks.
+
+18. Avoid inline function calls as struct/enum field values or as function/method arguments. Extract the return value to a local variable first, then pass the variable in. This keeps each line to a single operation, and makes intermediate values easy to name and inspect.
+
+    - e.g. instead of `Foo { id: FooId::from(row.id) }`, use `let id = FooId::from(row.id); Foo { id }`.
+
+    - This also applies inside `Ok(..)`/`Some(..)`: the wrapped value must itself be a plain variable, not an inline function call or struct/enum constructor.
+
+        e.g. instead of `Ok(Foo { id })` or `Some(compute())`, use `let foo = Foo { id }; Ok(foo)` and `let value = compute(); Some(value)`.
+
+    - `Ok(..)`/`Some(..)` themselves do not need extracting into their own variable first, i.e. `Ok(foo)` as a function's final expression is fine -- no need for `let result = Ok(foo); result`.
+
+    - Apply this at full depth, with no exceptions for simple accessor/cast arguments or for code inside a closure body.
+
+        e.g. `Arc::new(Mutex::new(Foo { .. }))` becomes three `let`s, and a closure like `|error| ServerFnError::new(error.to_string())` becomes `|error| { let message = error.to_string(); ServerFnError::new(message) }`.
+
+    - The only things that are NOT "a call needing extraction" are:
+
+        - the outermost expression itself (a bare `foo()` alone is not nested in anything)
+        - a plain variable/field-access/literal argument
+        - passing a function by reference without calling it, e.g. `.map(Type::method)`
+
+    - Name the extracted variable per rule 1 (the snake_case of its type), qualifying it if the bare field name would be ambiguous.
+
+        e.g. `let foo_id = FooId::from(row.id);` instead of `let id = ..`, then assign it explicitly (`Foo { id: foo_id }`), since it no longer matches the field name for shorthand.
 
 
 ## Additional Context

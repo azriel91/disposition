@@ -37,9 +37,15 @@
 //! the DOM update.
 
 use dioxus::{
+    events::EventsExtension,
     hooks::use_signal,
+    html::{
+        button::button, div::div, input::input, span::span, textarea::textarea,
+        GlobalAttributesExtension, GlobalAttributesTabindexExtension,
+    },
     prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Callback, Element, Props,
+        component, dioxus_signals, dioxus_vdom, html, rsx, Callback, Element, InputExtension,
+        Props, TextareaExtension,
     },
     signals::{ReadableExt, Signal, WritableExt},
 };

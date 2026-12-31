@@ -41,6 +41,7 @@ impl TaffyTreeFmt {
             md_node_taffy_ids: _,
             entity_image_spans: _,
             edge_description_image_spans: _,
+            edge_grid_router_taffy_nodes: _,
         } = taffy_node_mappings;
         let root_taffy_node_id = node_inbuilt_to_taffy
             .get(&NodeInbuilt::Root)
@@ -125,8 +126,8 @@ impl TaffyTreeFmt {
             y = layout.location.y,
             width = layout.size.width,
             height = layout.size.height,
-            content_width = layout.content_size.width,
-            content_height = layout.content_size.height,
+            content_width = layout.scrollable_overflow_rect.right() - layout.scrollable_overflow_rect.left(),
+            content_height = layout.scrollable_overflow_rect.bottom() - layout.scrollable_overflow_rect.top(),
             pl = layout.padding.left,
             pr = layout.padding.right,
             pt = layout.padding.top,

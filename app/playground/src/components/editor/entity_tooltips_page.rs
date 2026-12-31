@@ -4,10 +4,13 @@
 //! for both nodes (things) and edges.
 
 use dioxus::{
+    events::EventsExtension,
     hooks::use_signal,
-    prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props, WritableExt,
+    html::{
+        br::br, button::button, div::div, h3::h3, p::p, GlobalAttributesExtension,
+        GlobalAttributesTabindexExtension,
     },
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props, WritableExt},
     signals::{ReadableExt, Signal},
 };
 use disposition::input_model::InputDiagram;

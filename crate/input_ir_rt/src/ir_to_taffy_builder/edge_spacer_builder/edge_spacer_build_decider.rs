@@ -83,7 +83,8 @@ impl EdgeSpacerBuildDecider {
                     },
                 )
             }
-            // Continue checking if the edge needs a spacer across the container.
+            // Continue checking if the edge needs a spacer across the
+            // container.
             (true, false) | (false, true) => {}
         }
 

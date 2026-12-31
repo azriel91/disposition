@@ -5,7 +5,9 @@
 
 use dioxus::{
     document,
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{div::div, GlobalAttributesExtension, GlobalAttributesTabindexExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props},
     signals::{Memo, ReadableExt, Signal},
 };
 

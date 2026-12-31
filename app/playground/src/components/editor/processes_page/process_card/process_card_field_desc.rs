@@ -5,7 +5,14 @@
 //! [`ProcessCard`]: super::ProcessCard
 
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Props},
+    events::EventsExtension,
+    html::{
+        div::div, label::label, textarea::textarea, GlobalAttributesExtension,
+        GlobalAttributesTabindexExtension,
+    },
+    prelude::{
+        component, dioxus_signals, dioxus_vdom, html, rsx, Element, Props, TextareaExtension,
+    },
     signals::{Signal, WritableExt},
 };
 use disposition::input_model::InputDiagram;

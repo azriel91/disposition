@@ -56,7 +56,7 @@
 
 use dioxus::{
     document,
-    prelude::{Key, ModifiersInteraction},
+    prelude::{Key, ModifiersInteraction, NamedKey},
 };
 
 use crate::components::editor::common::DATA_INPUT_DIAGRAM_FIELD;
@@ -428,12 +428,12 @@ impl KeyboardNav {
     pub fn field_keydown(evt: dioxus::events::KeyboardEvent, data_attr: &str) {
         let shift = evt.modifiers().shift();
         match evt.key() {
-            Key::Escape => {
+            Key::Named(NamedKey::Escape) => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 document::eval(&Self::js_focus_parent_entry(data_attr));
             }
-            Key::Tab => {
+            Key::Named(NamedKey::Tab) => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 if shift {
@@ -442,10 +442,13 @@ impl KeyboardNav {
                     document::eval(&Self::js_tab_next_field(data_attr));
                 }
             }
-            Key::Enter => {
+            Key::Named(NamedKey::Enter) => {
                 evt.stop_propagation();
             }
-            Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight => {
+            Key::Named(NamedKey::ArrowUp)
+            | Key::Named(NamedKey::ArrowDown)
+            | Key::Named(NamedKey::ArrowLeft)
+            | Key::Named(NamedKey::ArrowRight) => {
                 evt.stop_propagation();
             }
             Key::Character(ref c) if c == " " => {
@@ -477,56 +480,56 @@ impl KeyboardNav {
                 evt.stop_propagation();
                 CardKeyAction::Remove
             }
-            Key::ArrowUp if alt && shift => {
+            Key::Named(NamedKey::ArrowUp) if alt && shift => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 CardKeyAction::AddAbove
             }
-            Key::ArrowDown if alt && shift => {
+            Key::Named(NamedKey::ArrowDown) if alt && shift => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 CardKeyAction::AddBelow
             }
-            Key::ArrowUp if alt => {
+            Key::Named(NamedKey::ArrowUp) if alt => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 CardKeyAction::MoveUp
             }
-            Key::ArrowDown if alt => {
+            Key::Named(NamedKey::ArrowDown) if alt => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 CardKeyAction::MoveDown
             }
-            Key::ArrowUp if ctrl => {
+            Key::Named(NamedKey::ArrowUp) if ctrl => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 document::eval(&Self::js_focus_first_entry(data_attr));
                 CardKeyAction::None
             }
-            Key::ArrowDown if ctrl => {
+            Key::Named(NamedKey::ArrowDown) if ctrl => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 document::eval(&Self::js_focus_last_entry(data_attr));
                 CardKeyAction::None
             }
-            Key::ArrowUp => {
+            Key::Named(NamedKey::ArrowUp) => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 document::eval(&Self::js_focus_prev_entry(data_attr));
                 CardKeyAction::None
             }
-            Key::ArrowDown => {
+            Key::Named(NamedKey::ArrowDown) => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 document::eval(&Self::js_focus_next_entry(data_attr));
                 CardKeyAction::None
             }
-            Key::ArrowLeft => {
+            Key::Named(NamedKey::ArrowLeft) => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 CardKeyAction::Collapse
             }
-            Key::ArrowRight => {
+            Key::Named(NamedKey::ArrowRight) => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 CardKeyAction::Expand
@@ -536,13 +539,13 @@ impl KeyboardNav {
                 evt.stop_propagation();
                 CardKeyAction::Toggle
             }
-            Key::Enter => {
+            Key::Named(NamedKey::Enter) => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 document::eval(&Self::js_focus_first_field());
                 CardKeyAction::EnterEdit
             }
-            Key::Escape => {
+            Key::Named(NamedKey::Escape) => {
                 evt.prevent_default();
                 evt.stop_propagation();
                 // Focus the parent section / tab.

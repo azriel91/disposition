@@ -14,6 +14,9 @@ use crate::taffy_to_svg_elements_mapper::edge_path_builder_pass_1::{
 /// Equal to `(4.0 / 3.0) * (sqrt(2) - 1)`, approximately `0.5522847498`.
 const KAPPA: f32 = 0.552_284_8;
 
+/// Corner arcs with a radius smaller than this are drawn as sharp corners.
+const ARC_RADIUS_DRAWN_MIN: f32 = 0.25;
+
 /// Builds pass-2 edge paths using orthogonal (90-degree) lines with
 /// rounded arc corners between spacers.
 ///
@@ -25,10 +28,6 @@ const KAPPA: f32 = 0.552_284_8;
 /// short perpendicular stub is drawn exiting/entering each node face
 /// before the main routing segment. This turns each L-shaped segment
 /// into a Z-shaped or S-shaped segment with two 90-degree turns.
-///
-/// Spacer protrusions extend the path slightly past each spacer
-/// boundary so that the routing legs do not run directly along node
-/// faces.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::taffy_to_svg_elements_mapper) struct EdgePathBuilderPass2Ortho;
 
@@ -47,9 +46,8 @@ impl EdgePathBuilderPass2Ortho {
     ///
     /// The path runs from the `from` node to the `to` node.
     ///
-    /// Spacer protrusions extend the path past each spacer boundary so
-    /// that the routing legs clear node faces. Every direction change
-    /// in the resulting path is rounded with a small arc.
+    /// Every direction change in the resulting path is rounded with a small
+    /// arc.
     ///
     /// # Example values
     ///
@@ -113,34 +111,8 @@ impl EdgePathBuilderPass2Ortho {
         }
 
         // --- Spacer waypoints (in forward order) --- //
-        for (fwd_index, spacer) in spacers.iter().enumerate() {
+        for spacer in spacers {
             let (sdx, sdy) = Self::spacer_passthrough_direction(spacer);
-
-            let spacer_prot = protrusion
-                .spacer_protrusions
-                .get(fwd_index)
-                .copied()
-                .unwrap_or_default();
-
-            // Spacer entry side (with protrusion extending past entry).
-            //
-            // The protrusion extends the path past the spacer entry
-            // against the passthrough direction, so that the routing leg
-            // that connects to this spacer does not run along a node
-            // face.
-            //
-            // Between consecutive spacers in the same rank gap, both the
-            // entry protrusion of this spacer and the exit protrusion of
-            // the previous spacer serve to keep the routing leg clear of
-            // node faces.
-            let entry_prot_x = spacer.entry_x - sdx * spacer_prot.entry_protrusion;
-            let entry_prot_y = spacer.entry_y - sdy * spacer_prot.entry_protrusion;
-
-            waypoints.push(Waypoint {
-                x: entry_prot_x,
-                y: entry_prot_y,
-                dir: (sdx, sdy),
-            });
 
             // Spacer entry (actual coordinate).
             waypoints.push(Waypoint {
@@ -153,16 +125,6 @@ impl EdgePathBuilderPass2Ortho {
             waypoints.push(Waypoint {
                 x: spacer.exit_x,
                 y: spacer.exit_y,
-                dir: (sdx, sdy),
-            });
-
-            // Spacer exit side (with protrusion extending past exit).
-            let exit_prot_x = spacer.exit_x + sdx * spacer_prot.exit_protrusion;
-            let exit_prot_y = spacer.exit_y + sdy * spacer_prot.exit_protrusion;
-
-            waypoints.push(Waypoint {
-                x: exit_prot_x,
-                y: exit_prot_y,
                 dir: (sdx, sdy),
             });
         }
@@ -268,6 +230,95 @@ impl EdgePathBuilderPass2Ortho {
         });
 
         Self::path_from_waypoints(&waypoints)
+    }
+
+    /// Builds a path through the corner points of an edge grid route, rounding
+    /// each corner with an arc.
+    ///
+    /// # Example values
+    ///
+    /// * `points = &[(54.0, 66.0), (54.0, 90.0), (139.0, 90.0), (139.0,
+    ///   124.0)]`
+    pub(in crate::taffy_to_svg_elements_mapper) fn build_routed_path(
+        points: &[(f32, f32)],
+    ) -> BezPath {
+        // Drop points that do not change the path's direction.
+        let mut corners: Vec<(f32, f32)> = Vec::with_capacity(points.len());
+        points.iter().for_each(|&(x, y)| {
+            if let Some(&(x_last, y_last)) = corners.last() {
+                if (x - x_last).abs() < 1e-3 && (y - y_last).abs() < 1e-3 {
+                    return;
+                }
+                if let [.., (x_prev, y_prev), _] = corners[..] {
+                    let cross = (x_last - x_prev) * (y - y_last) - (y_last - y_prev) * (x - x_last);
+                    let dot = (x_last - x_prev) * (x - x_last) + (y_last - y_prev) * (y - y_last);
+                    if cross.abs() < 1e-3 && dot > 0.0 {
+                        corners.pop();
+                    }
+                }
+            }
+            corners.push((x, y));
+        });
+
+        let mut path = BezPath::new();
+        let Some(&(x_first, y_first)) = corners.first() else {
+            return path;
+        };
+        path.move_to(Point::new(x_first as f64, y_first as f64));
+        let mut point_current = (x_first, y_first);
+
+        corners.windows(3).for_each(|window| {
+            let [a, corner, b] = [window[0], window[1], window[2]];
+            let leg_in = (corner.0 - a.0).hypot(corner.1 - a.1);
+            let leg_out = (b.0 - corner.0).hypot(b.1 - corner.1);
+            let radius = ARC_RADIUS.min(leg_in / 2.0).min(leg_out / 2.0);
+            // A curve this small is a single point, which cannot be offset.
+            if radius < ARC_RADIUS_DRAWN_MIN {
+                Self::routed_path_line_to(&mut path, &mut point_current, corner);
+                return;
+            }
+            let unit_in = ((corner.0 - a.0) / leg_in, (corner.1 - a.1) / leg_in);
+            let unit_out = ((b.0 - corner.0) / leg_out, (b.1 - corner.1) / leg_out);
+
+            let arc_start = (corner.0 - unit_in.0 * radius, corner.1 - unit_in.1 * radius);
+            let arc_end = (
+                corner.0 + unit_out.0 * radius,
+                corner.1 + unit_out.1 * radius,
+            );
+            let control_a = (
+                arc_start.0 + unit_in.0 * radius * KAPPA,
+                arc_start.1 + unit_in.1 * radius * KAPPA,
+            );
+            let control_b = (
+                arc_end.0 - unit_out.0 * radius * KAPPA,
+                arc_end.1 - unit_out.1 * radius * KAPPA,
+            );
+
+            Self::routed_path_line_to(&mut path, &mut point_current, arc_start);
+            path.curve_to(
+                Point::new(control_a.0 as f64, control_a.1 as f64),
+                Point::new(control_b.0 as f64, control_b.1 as f64),
+                Point::new(arc_end.0 as f64, arc_end.1 as f64),
+            );
+            point_current = arc_end;
+        });
+
+        if let [_, .., point_last] = corners[..] {
+            Self::routed_path_line_to(&mut path, &mut point_current, point_last);
+        }
+
+        path
+    }
+
+    /// Draws a line to `point`, unless the path is already there.
+    ///
+    /// A zero length segment cannot be offset to outline the edge's halo.
+    fn routed_path_line_to(path: &mut BezPath, point_current: &mut (f32, f32), point: (f32, f32)) {
+        if (point.0 - point_current.0).hypot(point.1 - point_current.1) < 1e-2 {
+            return;
+        }
+        path.line_to(Point::new(point.0 as f64, point.1 as f64));
+        *point_current = point;
     }
 
     /// Builds a `BezPath` from an ordered list of waypoints.

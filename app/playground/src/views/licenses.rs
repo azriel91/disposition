@@ -1,5 +1,6 @@
 use dioxus::{
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element},
+    html::{iframe::iframe, GlobalAttributesExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, IframeExtension},
     signals::Signal,
 };
 

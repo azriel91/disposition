@@ -11,7 +11,9 @@
 
 use dioxus::{
     document,
-    prelude::{component, dioxus_core, dioxus_elements, dioxus_signals, rsx, Element, Key, Props},
+    events::EventsExtension,
+    html::{div::div, GlobalAttributesExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, rsx, Element, Key, NamedKey, Props},
     signals::{ReadableExt, Signal},
 };
 
@@ -95,7 +97,7 @@ pub fn EditorTabBar(active_page: Signal<EditorPage>) -> Element {
 
                 onkeydown: move |evt| {
                     match evt.key() {
-                        Key::ArrowLeft => {
+                        Key::Named(NamedKey::ArrowLeft) => {
                             evt.prevent_default();
                             // Move focus to the previous tab sibling.
                             document::eval(
@@ -108,7 +110,7 @@ pub fn EditorTabBar(active_page: Signal<EditorPage>) -> Element {
                                 })()"
                             );
                         }
-                        Key::ArrowRight => {
+                        Key::Named(NamedKey::ArrowRight) => {
                             evt.prevent_default();
                             // Move focus to the next tab sibling.
                             document::eval(

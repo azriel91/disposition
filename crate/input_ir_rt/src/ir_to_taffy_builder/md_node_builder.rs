@@ -156,7 +156,7 @@ impl MdNodeBuilder {
             display: Display::Flex,
             flex_direction: FlexDirection::Column,
             flex_wrap: FlexWrap::NoWrap,
-            align_items: Some(AlignItems::FlexStart),
+            align_items: AlignItems::FLEX_START,
             // No container gap: inter-block spacing is the top margin on each
             // `block_col_node`.
             gap: Size {
@@ -221,7 +221,7 @@ impl MdNodeBuilder {
             display: Display::Flex,
             flex_direction: FlexDirection::Column,
             flex_wrap: FlexWrap::NoWrap,
-            align_items: Some(AlignItems::FlexStart),
+            align_items: AlignItems::FLEX_START,
             margin: Rect {
                 left: LengthPercentageAuto::length(0.0),
                 right: LengthPercentageAuto::length(0.0),
@@ -328,7 +328,7 @@ impl MdNodeBuilder {
             display: Display::Flex,
             flex_direction: FlexDirection::Column,
             flex_wrap: FlexWrap::NoWrap,
-            align_items: Some(AlignItems::FlexStart),
+            align_items: AlignItems::FLEX_START,
             margin: Rect {
                 left: LengthPercentageAuto::length(margin_left),
                 right: LengthPercentageAuto::length(0.0),
@@ -385,7 +385,7 @@ impl MdNodeBuilder {
             display: Display::Flex,
             flex_direction: FlexDirection::Column,
             flex_wrap: FlexWrap::NoWrap,
-            align_items: Some(AlignItems::FlexStart),
+            align_items: AlignItems::FLEX_START,
             margin: Rect {
                 left: LengthPercentageAuto::length(margin_left),
                 right: LengthPercentageAuto::length(0.0),
@@ -451,15 +451,17 @@ impl MdNodeBuilder {
             display: Display::Flex,
             flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::Wrap,
-            // TODO: This should be correct, but when it is set, text items around an image are:
+            // TODO: This should be correct, but when it is set, text items
+            // around an image are:
             // * pushed to the next line
             // * bunched together instead of to the left and right of the image.
             //
             // align_items: Some(AlignItems::End),
             gap: Size {
-                // Round to the nearest integer pixel so that gap * n_gaps is always an exact
-                // integer. This makes every term in taffy's flex-wrap line-length comparison an
-                // exact f32 integer, preventing floating-point non-associativity from pushing
+                // Round to the nearest integer pixel so that gap * n_gaps is
+                // always an exact integer. This makes every term in taffy's
+                // flex-wrap line-length comparison an exact f32 integer,
+                // preventing floating-point non-associativity from pushing
                 // the last item onto the next line.
                 width: LengthPercentage::length(char_width.round()),
                 height: LengthPercentage::length(0.0),

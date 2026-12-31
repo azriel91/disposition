@@ -1,6 +1,9 @@
 use disposition_ir_model::node::NodeRank;
 
-use super::super::rank_and_sibling_index_middle::RankAndSiblingIndexMiddle;
+use super::{
+    super::rank_and_sibling_index_middle::RankAndSiblingIndexMiddle,
+    u_turn_desc_position::UTurnDescPosition,
+};
 
 /// Where an `edge_description_container` should be inserted, computed from
 /// the edge's divergent ancestor ranks.
@@ -21,4 +24,8 @@ pub enum EdgeDescPosition {
     /// is inserted as a direct child of that shared rank, between the two
     /// siblings.
     SameRank(RankAndSiblingIndexMiddle),
+
+    /// The edge is U shaped -- the container is inserted in the gap beside the
+    /// rank where the edge turns.
+    BesideUTurn(UTurnDescPosition),
 }

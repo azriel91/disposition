@@ -19,11 +19,10 @@ mod undo_redo_toolbar;
 use dioxus::{
     core::spawn,
     document,
+    events::EventsExtension,
     hooks::{use_context_provider, use_effect, use_memo, use_signal},
-    prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, info, rsx, use_drop, Element,
-        Props,
-    },
+    html::{div::div, GlobalAttributesExtension, GlobalAttributesTabindexExtension},
+    prelude::{component, dioxus_signals, dioxus_vdom, html, info, rsx, use_drop, Element, Props},
     router::navigator,
     signals::{Memo, ReadSignal, ReadableExt, Signal, WritableExt},
 };

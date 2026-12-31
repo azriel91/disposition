@@ -1,6 +1,8 @@
 use dioxus::{
+    events::EventsExtension,
+    html::{div::div, GlobalAttributesExtension},
     prelude::{
-        component, dioxus_core, dioxus_elements, dioxus_signals, document, rsx, Element, Key, Props,
+        component, dioxus_signals, dioxus_vdom, document, html, rsx, Element, Key, NamedKey, Props,
     },
     signals::Signal,
 };
@@ -28,7 +30,7 @@ pub(crate) fn EditorTabBarEdges(active_page: Signal<EditorPage>) -> Element {
 
             onkeydown: move |evt| {
                 match evt.key() {
-                    Key::ArrowLeft => {
+                    Key::Named(NamedKey::ArrowLeft) => {
                         evt.prevent_default();
                         document::eval(
                             "(() => {\
@@ -40,7 +42,7 @@ pub(crate) fn EditorTabBarEdges(active_page: Signal<EditorPage>) -> Element {
                             })()"
                         );
                     }
-                    Key::ArrowRight => {
+                    Key::Named(NamedKey::ArrowRight) => {
                         evt.prevent_default();
                         document::eval(
                             "(() => {\
