@@ -310,7 +310,7 @@ impl EdgeDescriptionBuilder {
             edge_id,
             description_taffy_node_id,
             md_node_taffy_ids,
-            sibling_index_from_cmp_to,
+            from_cmp_to,
             follower_description_nodes,
         } in description_nodes
         {
@@ -326,7 +326,7 @@ impl EdgeDescriptionBuilder {
                             container_taffy_node_id,
                             description_taffy_node_id,
                             md_node_taffy_ids,
-                            sibling_index_from_cmp_to,
+                            from_cmp_to,
                             placement,
                         },
                     );
@@ -338,7 +338,7 @@ impl EdgeDescriptionBuilder {
                     container_taffy_node_id,
                     description_taffy_node_id,
                     md_node_taffy_ids,
-                    sibling_index_from_cmp_to,
+                    from_cmp_to,
                     placement,
                 },
             );
@@ -472,12 +472,9 @@ impl EdgeDescriptionBuilder {
     ///       of the description boxes of edges that share the edge's path.
     ///     * `md_node_taffy_ids`: populated at `DiagramLod::Normal` with the
     ///       markdown sub-tree IDs.
-    ///     * `sibling_index_from_cmp_to`:
-    ///       `sibling_index_from.cmp(&sibling_index_to)`, carried through to
-    ///       [`disposition_taffy_model::EdgeDescriptionTaffyNodes`] for the
-    ///       routing waypoint calculation (see
-    ///       `EdgeSpacerCoordinatesCalculator::calculate_description_thread`/
-    ///       `calculate_description_thread_same_rank`).
+    ///     * `from_cmp_to`: order of the divergent ancestors, carried through
+    ///       to [`disposition_taffy_model::EdgeDescriptionTaffyNodes`] for the
+    ///       routing waypoint calculation.
     ///
     /// The shared container node is created later in `build` once all leaves
     /// at the same position have been collected.
@@ -587,7 +584,6 @@ impl EdgeDescriptionBuilder {
         let sibling_index_from = info_from.nesting_path.get(lca_depth).copied().unwrap_or(0);
         let sibling_index_to = info_to.nesting_path.get(lca_depth).copied().unwrap_or(0);
         let sibling_index_middle = (sibling_index_from + sibling_index_to) / 2;
-        let sibling_index_from_cmp_to = sibling_index_from.cmp(&sibling_index_to);
         let sort_key = SiblingIndexMiddleAndEdgeId {
             sibling_index_middle,
             edge_id: edge_id.as_str().to_string(),
@@ -645,6 +641,16 @@ impl EdgeDescriptionBuilder {
             EdgeDescPosition::BetweenRanks(NodeRank::new(
                 rank_low.value() + (rank_high.value() - rank_low.value()) / 2,
             ))
+        };
+
+        // A cross-rank edge's path is built from one rank to the other, so
+        // the ranks determine which end of the box the path enters. The
+        // declaration order of the two nodes can disagree with the ranks.
+        let from_cmp_to = match &position {
+            EdgeDescPosition::BetweenRanks(_) => rank_from.cmp(&rank_to),
+            EdgeDescPosition::SameRank(_) | EdgeDescPosition::BesideUTurn(_) => {
+                sibling_index_from.cmp(&sibling_index_to)
+            }
         };
 
         // Step 2.2.8b -- Compute halo-clearance margin.
@@ -758,7 +764,7 @@ impl EdgeDescriptionBuilder {
             edge_id: edge_id.clone(),
             description_taffy_node_id,
             md_node_taffy_ids,
-            sibling_index_from_cmp_to,
+            from_cmp_to,
             follower_description_nodes,
         };
 

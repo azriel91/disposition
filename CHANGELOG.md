@@ -8,6 +8,7 @@
 * Add protrusion offset between thing nodes and edge description nodes. ([#67][#67])
 * Language server: Suggest `edge_dep__<thing_id_0>__<thing_id_1>` / `edge_ix__<thing_id_0>__<thing_id_1>` edge group IDs, and insert `kind: sequence` and `things` with the suggestion.
 * Add `render_options.interaction_edge_path_mode`. With `single`, interaction edges of an edge group between the same two nodes share a path, and are shown one at a time.
+* Fix edge paths doubling back through their description when the declaration order of the two nodes disagrees with their rank order.
 
 [#67]: https://github.com/azriel91/disposition/pull/67
 

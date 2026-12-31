@@ -1,0 +1,33 @@
+---
+# Edge Description: Rank Order Against Declaration Order
+#
+# `t_database` is declared before `t_server`, but is ranked after it.
+#
+# Each described edge's path passes through its description without doubling
+# back.
+things:
+  t_database: {}
+  t_server: {}
+
+thing_names:
+  t_database: Database
+  t_server: Server
+
+thing_dependencies:
+  edge_dep_server_database:
+    kind: sequence
+    things:
+      - t_server
+      - t_database
+
+thing_interactions:
+  edge_ix_server_database:
+    kind: symmetric
+    things:
+      - t_server
+      - t_database
+
+edge_descs:
+  edge_dep_server_database__0: "reads from"
+  edge_ix_server_database__0: "query"
+  edge_ix_server_database__1: "result set"

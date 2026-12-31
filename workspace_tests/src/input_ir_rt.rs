@@ -175,6 +175,8 @@ pub(crate) const INPUT_DIAGRAM_0070_EDGES_TURN_AT_DIFFERENT_DEPTHS: &str =
     include_str!("input_diagram/0070_edges_turn_at_different_depths.yaml");
 pub(crate) const INPUT_DIAGRAM_0071_INTERACTION_EDGE_PATH_MODE_SINGLE: &str =
     include_str!("input_diagram/0071_interaction_edge_path_mode_single.yaml");
+pub(crate) const INPUT_DIAGRAM_0072_EDGE_DESC_RANK_ORDER_AGAINST_DECLARATION_ORDER: &str =
+    include_str!("input_diagram/0072_edge_desc_rank_order_against_declaration_order.yaml");
 
 mod diagram_generator;
 mod input_diagram_merger;
