@@ -1,5 +1,15 @@
 # Changelog
 
+## unreleased
+
+* Update dependency versions. ([#67][#67])
+* Update edge routing algorithm to avoid overlapping edge paths and edge description containers. ([#67][#67])
+* Fix self-loop edge descriptions not rendering. ([#67][#67])
+* Add protrusion offset between thing nodes and edge description nodes. ([#67][#67])
+
+[#67]: https://github.com/azriel91/disposition/pull/67
+
+
 ## 0.4.0 (2026-09-04)
 
 * Replace `dioxus-clipboard` with custom clipboard support. ([#42][#42])
