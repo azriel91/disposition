@@ -2,14 +2,14 @@
 
 use std::collections::BTreeSet;
 
-use async_lsp::lsp_types::{CompletionItem, CompletionItemKind};
+use async_lsp::lsp_types::{CompletionItem, CompletionItemKind, InsertTextMode};
 use disposition_input_model::theme::ThemeAttr;
 use serde_json::Value;
 
 use crate::completion::{
     completion_target::CompletionTarget, cursor_context::CursorContext,
     diagram_schema::DiagramSchema, dynamic_completions::DynamicCompletions,
-    id_category::IdCategory, key_category::KeyCategory,
+    id_category::IdCategory, key_category::KeyCategory, yaml_lines::indent,
 };
 
 /// Produces YAML key / value completions for an `InputDiagram` buffer.
@@ -32,13 +32,17 @@ impl CompletionEngine {
         let container = schema.deref(container);
 
         match &cursor_context.target {
-            CompletionTarget::Key => Self::key_completions(
-                schema,
-                container,
-                container_ref_name,
-                &cursor_context.sibling_keys,
-                text,
-            ),
+            CompletionTarget::Key => {
+                let key_line = text.split('\n').nth(line as usize).unwrap_or("");
+                Self::key_completions(
+                    schema,
+                    container,
+                    container_ref_name,
+                    &cursor_context.sibling_keys,
+                    text,
+                    key_line,
+                )
+            }
             CompletionTarget::Value {
                 key,
                 in_sequence,
@@ -67,6 +71,7 @@ impl CompletionEngine {
         container_ref_name: Option<&str>,
         sibling_keys: &BTreeSet<String>,
         text: &str,
+        key_line: &str,
     ) -> Vec<CompletionItem> {
         let mut items = schema
             .property_entries(container)
@@ -99,7 +104,9 @@ impl CompletionEngine {
         // templates, or known literal keys (e.g. a `ThingNames` map keyed by
         // `ThingId`).
         if let Some(key_category) = container_ref_name.and_then(KeyCategory::from_ref_name) {
-            items.extend(Self::dynamic_key_completions(schema, key_category, text));
+            let dynamic_key_completions =
+                Self::dynamic_key_completions(schema, key_category, text, key_line);
+            items.extend(dynamic_key_completions);
         }
 
         // A map key can only be declared once, so drop any already present as a
@@ -118,6 +125,7 @@ impl CompletionEngine {
         schema: &DiagramSchema,
         key_category: KeyCategory,
         text: &str,
+        key_line: &str,
     ) -> Vec<CompletionItem> {
         let dynamic_completions = DynamicCompletions::from_text(text);
 
@@ -130,6 +138,24 @@ impl CompletionEngine {
                 ..CompletionItem::default()
             })
             .collect::<Vec<CompletionItem>>();
+
+        // A new edge group key also inserts the group's value. A line that
+        // already has a `:` has a value, so only the key is inserted there.
+        if !key_line.contains(':')
+            && let Some(edge_group_template) = dynamic_completions.edge_group_template(key_category)
+        {
+            let key_indent = indent(key_line);
+            let insert_text = edge_group_template.insert_text(key_indent);
+            items
+                .iter_mut()
+                .filter(|item| item.label == edge_group_template.edge_group_id)
+                .for_each(|item| {
+                    item.insert_text = Some(insert_text.clone());
+                    // The text is already indented, so clients must not indent
+                    // it again.
+                    item.insert_text_mode = Some(InsertTextMode::AS_IS);
+                });
+        }
 
         // Built-in enum keys defined in the schema.
         let builtin_def_name = match key_category {

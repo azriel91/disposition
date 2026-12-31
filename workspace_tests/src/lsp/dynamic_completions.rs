@@ -78,7 +78,7 @@ fn key_suggestions_edge_group_dep_uses_first_two_things() {
     let dynamic_completions = DynamicCompletions::from_text(text);
 
     assert_eq!(
-        vec!["edge_dep__t_a_t_b".to_string()],
+        vec!["edge_dep__t_a__t_b".to_string()],
         dynamic_completions.key_suggestions(KeyCategory::EdgeGroupDep)
     );
 }
@@ -202,5 +202,34 @@ fn key_suggestions_entity_type_includes_custom_types_from_entity_types() {
     assert_eq!(
         vec!["type_organisation".to_string()],
         dynamic_completions.key_suggestions(KeyCategory::EntityType)
+    );
+}
+
+#[test]
+fn edge_group_template_connects_first_two_things() {
+    let text = "things:\n  t_a: {}\n  t_b: {}\n  t_c: {}\n";
+    let dynamic_completions = DynamicCompletions::from_text(text);
+
+    let edge_group_template = dynamic_completions
+        .edge_group_template(KeyCategory::EdgeGroupInteraction)
+        .expect("Expected an edge group template.");
+
+    assert_eq!(
+        "edge_ix__t_a__t_b:\n    kind: sequence\n    things: [t_a, t_b]",
+        edge_group_template.insert_text(2)
+    );
+}
+
+#[test]
+fn edge_group_template_without_things_has_empty_things_list() {
+    let dynamic_completions = DynamicCompletions::from_text("");
+
+    let edge_group_template = dynamic_completions
+        .edge_group_template(KeyCategory::EdgeGroupDep)
+        .expect("Expected an edge group template.");
+
+    assert_eq!(
+        "edge_dep_:\n        kind: sequence\n        things: []",
+        edge_group_template.insert_text(4)
     );
 }

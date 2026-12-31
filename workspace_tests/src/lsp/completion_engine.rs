@@ -252,9 +252,38 @@ fn edge_group_template_offered_as_thing_dependencies_key() {
     assert!(
         labels
             .iter()
-            .any(|label| label == "edge_dep__t_alpha_t_beta"),
+            .any(|label| label == "edge_dep__t_alpha__t_beta"),
         "expected edge group template in {labels:?}"
     );
+}
+
+#[test]
+fn edge_group_template_inserts_kind_and_things() {
+    let text = "things:\n  t_alpha: {}\n  t_beta: {}\n\
+        thing_interactions:\n  ";
+    let items = CompletionEngine::completions(text, 4, 2);
+    let item = items
+        .iter()
+        .find(|item| item.label == "edge_ix__t_alpha__t_beta")
+        .expect("Expected the edge group template.");
+
+    assert_eq!(
+        Some("edge_ix__t_alpha__t_beta:\n    kind: sequence\n    things: [t_alpha, t_beta]"),
+        item.insert_text.as_deref()
+    );
+}
+
+#[test]
+fn edge_group_template_inserts_only_the_id_before_a_colon() {
+    let text = "things:\n  t_alpha: {}\n  t_beta: {}\n\
+        thing_dependencies:\n  :";
+    let items = CompletionEngine::completions(text, 4, 2);
+    let item = items
+        .iter()
+        .find(|item| item.label == "edge_dep__t_alpha__t_beta")
+        .expect("Expected the edge group template.");
+
+    assert_eq!(None, item.insert_text.as_deref());
 }
 
 #[test]

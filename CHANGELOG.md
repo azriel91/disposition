@@ -6,6 +6,7 @@
 * Update edge routing algorithm to avoid overlapping edge paths and edge description containers. ([#67][#67])
 * Fix self-loop edge descriptions not rendering. ([#67][#67])
 * Add protrusion offset between thing nodes and edge description nodes. ([#67][#67])
+* Language server: Suggest `edge_dep__<thing_id_0>__<thing_id_1>` / `edge_ix__<thing_id_0>__<thing_id_1>` edge group IDs, and insert `kind: sequence` and `things` with the suggestion.
 
 [#67]: https://github.com/azriel91/disposition/pull/67
 
