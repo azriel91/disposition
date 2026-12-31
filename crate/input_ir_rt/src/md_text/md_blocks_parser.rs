@@ -625,8 +625,9 @@ impl MdBlocksParser {
                 0,
                 MdTokenItem::Word {
                     text: marker_text,
-                    // Plain style so the marker is never struck through / bold /
-                    // italic with the item text, and so it forms its own span.
+                    // Plain style so the marker is never struck through / bold
+                    // / italic with the item text, and so it forms its own
+                    // span.
                     md_style: MdStyle::default(),
                     // The marker starts a fresh word group, separated from the
                     // item body by the usual inter-word gap.
