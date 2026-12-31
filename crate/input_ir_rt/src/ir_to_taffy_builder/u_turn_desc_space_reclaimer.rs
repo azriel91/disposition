@@ -1,8 +1,11 @@
 use disposition_input_ir_model::EdgeAnimationActive;
 use disposition_ir_model::IrDiagram;
-use disposition_model_common::{Map, RankDir};
+use disposition_model_common::{
+    edge::{ARC_RADIUS, TO_PROTRUSION_MIN_PX},
+    Map,
+};
 use disposition_taffy_model::{
-    taffy::{self, FlexDirection, LengthPercentageAuto, TaffyTree},
+    taffy::{self, FlexDirection, LengthPercentageAuto, Position, TaffyTree},
     EdgeDescPlacement, TaffyNodeCtx, TaffyNodeKind, TaffyNodeMappings,
 };
 
@@ -11,20 +14,61 @@ use crate::{TaffyNodeAbsoluteCoordinatesCalculator, TaffyToSvgElementsMapper};
 /// Smallest distance in pixels that is worth laying the diagram out again for.
 const DISTANCE_MIN: f32 = 1.0;
 
-/// How far one container of U shaped edge descriptions is drawn from where it
-/// is laid out.
+/// Pixels kept between a moved description and the next item, which leaves
+/// room for an arrow head and a rounded corner.
+const SPACE_KEPT: f32 = TO_PROTRUSION_MIN_PX + ARC_RADIUS;
+
+/// Start and end of an item along the flex direction of its container.
+///
+/// Coordinates increase in the order that items are laid out, so both values
+/// are negated for reversed flex directions.
+#[derive(Clone, Copy, Debug)]
+struct FlowExtent {
+    /// Coordinate where the item starts, e.g. `150.0`.
+    start: f32,
+    /// Coordinate where the item ends, e.g. `173.0`.
+    end: f32,
+}
+
+impl FlowExtent {
+    /// Returns the extent of a rectangle along `flex_direction`.
+    fn from_rect(x: f32, y: f32, width: f32, height: f32, flex_direction: FlexDirection) -> Self {
+        let (start, length) = match flex_direction {
+            FlexDirection::Column | FlexDirection::ColumnReverse => (y, height),
+            FlexDirection::Row | FlexDirection::RowReverse => (x, width),
+        };
+        match flex_direction {
+            FlexDirection::Column | FlexDirection::Row => FlowExtent {
+                start,
+                end: start + length,
+            },
+            FlexDirection::ColumnReverse | FlexDirection::RowReverse => FlowExtent {
+                start: -(start + length),
+                end: -start,
+            },
+        }
+    }
+
+    /// Returns the smallest extent that contains both extents.
+    fn union(self, other: FlowExtent) -> Self {
+        let start = self.start.min(other.start);
+        let end = self.end.max(other.end);
+        FlowExtent { start, end }
+    }
+}
+
+/// Where the U shaped edge descriptions of one container are laid out and
+/// drawn.
 #[derive(Clone, Copy, Debug)]
 struct ContainerMovement {
     /// `taffy` node of the container.
     container_id: taffy::NodeId,
     /// Flex direction of the container's parent.
     flex_direction: FlexDirection,
-    /// Smallest rank axis coordinate of the boxes where they are laid out, e.g.
-    /// `150.0`.
-    laid_out_start: f32,
-    /// Smallest rank axis coordinate of the boxes where they are drawn, e.g.
-    /// `109.0`.
-    drawn_start: f32,
+    /// Extent of the description boxes where they are laid out.
+    laid_out: FlowExtent,
+    /// Extent of the description boxes where they are drawn.
+    drawn: FlowExtent,
 }
 
 /// Reclaims the space that `taffy` reserves for descriptions of U shaped edges,
@@ -33,6 +77,10 @@ struct ContainerMovement {
 /// Routing moves these descriptions towards their nodes after layout, which
 /// leaves the space they were laid out in empty. Laying the diagram out again
 /// with the content after each description pulled up closes that space.
+///
+/// The margins, padding, and flex `gap` between a moved description and the
+/// item beside it are also reduced, down to the space for an arrow head. Space
+/// next to an edge router is kept.
 pub(super) struct UTurnDescSpaceReclaimer;
 
 impl UTurnDescSpaceReclaimer {
@@ -73,10 +121,6 @@ impl UTurnDescSpaceReclaimer {
             taffy_node_mappings,
             EdgeAnimationActive::Always,
         );
-        let is_rank_vertical = matches!(
-            ir_diagram.render_options.rank_dir,
-            RankDir::TopToBottom | RankDir::BottomToTop
-        );
         let taffy_tree = &taffy_node_mappings.taffy_tree;
 
         let container_id_to_movement = desc_taffy_nodes.into_iter().fold(
@@ -105,11 +149,20 @@ impl UTurnDescSpaceReclaimer {
                     nodes.description_taffy_node_id,
                     layout,
                 );
-                let (laid_out_start, drawn_start) = if is_rank_vertical {
-                    (coordinates.y, desc_info.y)
-                } else {
-                    (coordinates.x, desc_info.x)
-                };
+                let laid_out = FlowExtent::from_rect(
+                    coordinates.x,
+                    coordinates.y,
+                    layout.size.width,
+                    layout.size.height,
+                    flex_direction,
+                );
+                let drawn = FlowExtent::from_rect(
+                    desc_info.x,
+                    desc_info.y,
+                    desc_info.width,
+                    desc_info.height,
+                    flex_direction,
+                );
 
                 let movement =
                     container_id_to_movement
@@ -117,11 +170,11 @@ impl UTurnDescSpaceReclaimer {
                         .or_insert(ContainerMovement {
                             container_id,
                             flex_direction,
-                            laid_out_start,
-                            drawn_start,
+                            laid_out,
+                            drawn,
                         });
-                movement.laid_out_start = movement.laid_out_start.min(laid_out_start);
-                movement.drawn_start = movement.drawn_start.min(drawn_start);
+                movement.laid_out = movement.laid_out.union(laid_out);
+                movement.drawn = movement.drawn.union(drawn);
                 container_id_to_movement
             },
         );
@@ -129,12 +182,13 @@ impl UTurnDescSpaceReclaimer {
         container_id_to_movement.into_values().collect()
     }
 
-    /// Pulls the items after a container up by the distance that the
-    /// container's descriptions are moved.
+    /// Pulls items together around a container whose descriptions are moved.
     ///
-    /// The distance is shared between the container and the items after it,
-    /// because `taffy` sizes a parent wrongly when an item's size plus margins
-    /// is negative.
+    /// Descriptions drawn before where they are laid out leave space after the
+    /// container, and descriptions drawn after it leave space before the next
+    /// rank's content. The space is shared between the container and the items
+    /// after it, because `taffy` sizes a parent wrongly when an item's size
+    /// plus margins is negative.
     fn movement_reclaim(
         taffy_node_mappings: &mut TaffyNodeMappings<'static>,
         movement: ContainerMovement,
@@ -147,10 +201,14 @@ impl UTurnDescSpaceReclaimer {
         let ContainerMovement {
             container_id,
             flex_direction,
-            laid_out_start,
-            drawn_start,
+            laid_out,
+            drawn,
         } = movement;
 
+        let distance_moved = drawn.start - laid_out.start;
+        if distance_moved.abs() < DISTANCE_MIN {
+            return false;
+        }
         let Some(parent_id) = taffy_tree.parent(container_id) else {
             return false;
         };
@@ -166,30 +224,65 @@ impl UTurnDescSpaceReclaimer {
                 Some(TaffyNodeKind::EdgeGridRouter { .. })
             )
         };
-        let previous_id = siblings[..index].iter().rfind(|id| !is_router(id)).copied();
+        let previous_item_id = siblings[..index].iter().rfind(|id| !is_router(id)).copied();
         let follower_ids = siblings[index + 1..]
             .iter()
             .filter(|id| !is_router(id))
             .copied()
             .collect::<Vec<_>>();
+        // Extents of the items directly beside the container. The space next to
+        // a router is kept, because edges turn there.
+        let sibling_previous = index
+            .checked_sub(1)
+            .map(|index| siblings[index])
+            .filter(|id| !is_router(id))
+            .and_then(|id| Self::flow_extent(taffy_tree, id, flex_direction));
+        let sibling_next = siblings
+            .get(index + 1)
+            .copied()
+            .filter(|id| !is_router(id))
+            .and_then(|id| Self::flow_extent(taffy_tree, id, flex_direction));
 
         // Followers are not pulled over the content before the container.
-        let distance_drawn = drawn_start - laid_out_start;
-        let distance_free = previous_id
+        let distance_free = previous_item_id
             .zip(follower_ids.first().copied())
             .and_then(|(previous_id, follower_id)| {
-                let (_, previous_end) = Self::flow_extent(taffy_tree, previous_id, flex_direction)?;
-                let (follower_start, _) =
-                    Self::flow_extent(taffy_tree, follower_id, flex_direction)?;
-                Some(follower_start - previous_end)
+                let previous = Self::flow_extent(taffy_tree, previous_id, flex_direction)?;
+                let follower = Self::flow_extent(taffy_tree, follower_id, flex_direction)?;
+                Some(follower.start - previous.end)
             })
             .unwrap_or(f32::MAX);
-        let distance = distance_drawn.abs().min(distance_free);
-        if distance < DISTANCE_MIN {
-            return false;
-        }
 
-        let mut distance_remaining = distance;
+        let is_drawn_before = distance_moved < 0.0;
+        let distance_after = if is_drawn_before {
+            let distance_spare = sibling_next
+                .map(|next| next.start - drawn.end - SPACE_KEPT)
+                .unwrap_or(0.0);
+            distance_spare.max(-distance_moved)
+        } else {
+            distance_moved
+        };
+        let distance_after = distance_after.min(distance_free).max(0.0);
+        // Descriptions drawn towards the next rank also have spare space before
+        // them.
+        let distance_before = if is_drawn_before {
+            0.0
+        } else {
+            sibling_previous
+                .map(|previous| laid_out.start - previous.end - SPACE_KEPT)
+                .unwrap_or(0.0)
+                .max(0.0)
+        };
+
+        // Reducing the margin before the container moves the followers too.
+        let reclaimed_before = Self::margin_reduce(
+            taffy_tree,
+            container_id,
+            flex_direction,
+            false,
+            distance_before,
+        );
+        let mut distance_remaining = distance_after;
         std::iter::once(container_id)
             .chain(follower_ids)
             .for_each(|taffy_node_id| {
@@ -205,46 +298,42 @@ impl UTurnDescSpaceReclaimer {
                 );
                 distance_remaining -= reclaimed;
             });
-        let distance_reclaimed = distance - distance_remaining;
+        let reclaimed_after = distance_after - distance_remaining;
 
         // A description that is drawn before where it is laid out moves with
         // the content before it, so the container moves instead of the
         // followers only.
-        let is_reverse = matches!(
-            flex_direction,
-            FlexDirection::RowReverse | FlexDirection::ColumnReverse
-        );
-        let flow_sign = if is_reverse { -1.0 } else { 1.0 };
-        if distance_drawn * flow_sign < 0.0 {
-            let offset = distance_drawn.signum() * distance_reclaimed;
+        if is_drawn_before {
+            let is_reverse = matches!(
+                flex_direction,
+                FlexDirection::RowReverse | FlexDirection::ColumnReverse
+            );
+            let flow_sign = if is_reverse { -1.0 } else { 1.0 };
+            let offset = -flow_sign * reclaimed_after.min(-distance_moved);
             Self::inset_set(taffy_tree, container_id, flex_direction, offset);
         }
 
-        distance_reclaimed > 0.0
+        reclaimed_before + reclaimed_after > 0.0
     }
 
-    /// Returns the start and end of a node along the flex direction, increasing
-    /// in the order that items are laid out.
+    /// Returns the extent of a `taffy` node along the flex direction.
     fn flow_extent(
         taffy_tree: &TaffyTree<TaffyNodeCtx>,
         taffy_node_id: taffy::NodeId,
         flex_direction: FlexDirection,
-    ) -> Option<(f32, f32)> {
+    ) -> Option<FlowExtent> {
         let layout = taffy_tree.layout(taffy_node_id).ok()?;
-        let (start, length) = match flex_direction {
-            FlexDirection::Column | FlexDirection::ColumnReverse => {
-                (layout.location.y, layout.size.height)
-            }
-            FlexDirection::Row | FlexDirection::RowReverse => {
-                (layout.location.x, layout.size.width)
-            }
-        };
-        let extent = match flex_direction {
-            FlexDirection::Column | FlexDirection::Row => (start, start + length),
-            FlexDirection::ColumnReverse | FlexDirection::RowReverse => (-(start + length), -start),
-        };
+        let coordinates =
+            TaffyNodeAbsoluteCoordinatesCalculator::calculate(taffy_tree, taffy_node_id, layout);
+        let flow_extent = FlowExtent::from_rect(
+            coordinates.x,
+            coordinates.y,
+            layout.size.width,
+            layout.size.height,
+            flex_direction,
+        );
 
-        Some(extent)
+        Some(flow_extent)
     }
 
     /// Reduces the margin on one side of a flex item, up to the space that the
@@ -306,6 +395,8 @@ impl UTurnDescSpaceReclaimer {
             return;
         };
         let mut style = style.clone();
+        // `taffy` ignores the inset of a `Position::Static` item.
+        style.position = Position::Relative;
         let inset = LengthPercentageAuto::length(offset);
         match flex_direction {
             FlexDirection::Column | FlexDirection::ColumnReverse => style.inset.top = inset,

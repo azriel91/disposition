@@ -7221,7 +7221,7 @@ fn test_edge_turns_are_not_drawn_over_each_other() {
 #[test]
 fn test_space_left_by_a_moved_u_shaped_edge_description_is_reclaimed() {
     /// Pixels between the self loop's description and the description after it.
-    const DESCRIPTION_GAP_MAX: f32 = 48.0;
+    const DESCRIPTION_GAP_MAX: f32 = 28.0;
 
     for rank_dir in [
         "top_to_bottom",
