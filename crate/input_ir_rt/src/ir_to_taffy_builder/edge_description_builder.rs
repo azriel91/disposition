@@ -5,7 +5,7 @@ use disposition_ir_model::{
     entity::EntityType,
     node::{NodeId, NodeRank},
 };
-use disposition_model_common::{edge::EdgeGroupId, Id, Map, RankDir};
+use disposition_model_common::{Id, Map, RankDir};
 use disposition_taffy_model::{
     taffy::{self, style::FlexDirection, AlignItems, AlignSelf, Rect, Style, TaffyTree},
     DiagramLod, EdgeDescPlacement, EdgeDescriptionCtx, EdgeDescriptionTaffyNodes, TaffyNodeCtx,
@@ -31,12 +31,13 @@ use super::{
 };
 
 use self::{
-    edge_desc_position::EdgeDescPosition,
+    edge_desc_build_params::EdgeDescBuildParams, edge_desc_position::EdgeDescPosition,
     edge_id_and_taffy_description_node::EdgeIdAndTaffyDescriptionNode,
     sibling_index_middle_and_edge_id::SiblingIndexMiddleAndEdgeId,
     u_turn_desc_position::UTurnDescPosition,
 };
 
+mod edge_desc_build_params;
 mod edge_desc_position;
 mod edge_id_and_taffy_description_node;
 mod sibling_index_middle_and_edge_id;
@@ -129,22 +130,23 @@ impl EdgeDescriptionBuilder {
                 .for_each(|(edge_index, edge)| {
                     let edge_id = EdgeIdGenerator::generate(edge_group_id, edge_index);
 
+                    let edge_desc_build_params = EdgeDescBuildParams {
+                        edge_group_id,
+                        edge_id: &edge_id,
+                        edge,
+                        target_entity_type,
+                        lca_node_id,
+                        ranks: &ranks,
+                    };
+
                     if let Some((
                         position,
                         sort_key,
                         description_taffy_node_id,
                         md_node_taffy_ids,
                         sibling_index_from_cmp_to,
-                    )) = Self::edge_desc_build(
-                        ctx,
-                        taffy_tree,
-                        edge_group_id,
-                        &edge_id,
-                        edge,
-                        target_entity_type,
-                        lca_node_id,
-                        &ranks,
-                    ) {
+                    )) = Self::edge_desc_build(ctx, taffy_tree, edge_desc_build_params)
+                    {
                         let description_node = EdgeIdAndTaffyDescriptionNode {
                             edge_id,
                             description_taffy_node_id,
@@ -470,12 +472,7 @@ impl EdgeDescriptionBuilder {
     fn edge_desc_build(
         ctx: TaffyBuildCtx<'_>,
         taffy_tree: &mut TaffyTree<TaffyNodeCtx>,
-        edge_group_id: &EdgeGroupId<'static>,
-        edge_id: &EdgeId<'static>,
-        edge: &Edge<'static>,
-        target_entity_type: &EntityType,
-        lca_node_id: Option<&NodeId<'static>>,
-        ranks: &[NodeRank],
+        edge_desc_build_params: EdgeDescBuildParams<'_>,
     ) -> Option<(
         EdgeDescPosition,
         SiblingIndexMiddleAndEdgeId,
@@ -483,6 +480,14 @@ impl EdgeDescriptionBuilder {
         Option<disposition_taffy_model::MdNodeTaffyIds>,
         Ordering,
     )> {
+        let EdgeDescBuildParams {
+            edge_group_id,
+            edge_id,
+            edge,
+            target_entity_type,
+            lca_node_id,
+            ranks,
+        } = edge_desc_build_params;
         let edge_descs = ctx.edge_descs;
         let node_nesting_infos = ctx.node_nesting_infos;
         let node_ranks_nested = ctx.node_ranks_nested;

@@ -1982,7 +1982,7 @@ impl SvgEdgeInfosBuilder {
                         let rank_face = Self::edge_grid_descs_rank_face(
                             ir_diagram,
                             svg_node_info_map,
-                            &pass1_info.edge,
+                            pass1_info.edge,
                             from_face,
                         )?;
 

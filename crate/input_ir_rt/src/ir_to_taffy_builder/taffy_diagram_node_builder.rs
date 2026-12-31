@@ -30,6 +30,10 @@ use super::{
 };
 use crate::md_text::md_blocks_parser::MdBlocksParser;
 
+use self::child_edge_spacers_and_descriptions_build_params::ChildEdgeSpacersAndDescriptionsBuildParams;
+
+mod child_edge_spacers_and_descriptions_build_params;
+
 /// Gap (in pixels) between a described node's text content and its
 /// text-content edge spacers, and between adjacent spacers, so the snapped
 /// descent columns of multiple traversing edges stay visually separated.
@@ -448,15 +452,18 @@ impl TaffyDiagramNodeBuilder {
         // `rank_to_taffy_ids` and accumulating taffy nodes into
         // `nested_edge_taffy_nodes`.
         let mut u_turn_container_ids = UTurnContainerIds::default();
+        let child_edge_nodes_build_params = ChildEdgeSpacersAndDescriptionsBuildParams {
+            child_hierarchy,
+            lca_node_id: &ir_node_id,
+            child_container_style: &child_container_style,
+            rank_to_taffy_ids: &mut rank_to_taffy_ids,
+            nested_edge_taffy_nodes: &mut nested_edge_taffy_nodes,
+            u_turn_container_ids: &mut u_turn_container_ids,
+        };
         let mut position_to_container_ids = Self::child_edge_spacers_and_descriptions_build(
             ctx,
             state,
-            child_hierarchy,
-            &ir_node_id,
-            &child_container_style,
-            &mut rank_to_taffy_ids,
-            &mut nested_edge_taffy_nodes,
-            &mut u_turn_container_ids,
+            child_edge_nodes_build_params,
         );
 
         // === Build Rank-Based Child Containers === //
@@ -676,13 +683,17 @@ impl TaffyDiagramNodeBuilder {
     fn child_edge_spacers_and_descriptions_build(
         ctx: TaffyBuildCtx<'_>,
         state: &mut TaffyBuildState<'_>,
-        child_hierarchy: &NodeHierarchy<'static>,
-        lca_node_id: &NodeId<'static>,
-        child_container_style: &Style,
-        rank_to_taffy_ids: &mut NodeRankToTaffyNodeId,
-        nested_edge_taffy_nodes: &mut NestedEdgeTaffyNodes,
-        u_turn_container_ids: &mut UTurnContainerIds,
+        build_params: ChildEdgeSpacersAndDescriptionsBuildParams<'_>,
     ) -> BTreeMap<Option<NodeRank>, Vec<taffy::NodeId>> {
+        let ChildEdgeSpacersAndDescriptionsBuildParams {
+            child_hierarchy,
+            lca_node_id,
+            child_container_style,
+            rank_to_taffy_ids,
+            nested_edge_taffy_nodes,
+            u_turn_container_ids,
+        } = build_params;
+
         // Edges are grouped by the entity type of their endpoints' containers.
         let target_entity_types = [
             EntityType::ThingDefault,
