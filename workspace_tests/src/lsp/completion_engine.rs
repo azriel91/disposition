@@ -39,6 +39,7 @@ fn nested_render_options_keys() {
             "interaction_edge_animation_millis_per_px".to_string(),
             "interaction_edge_curvature".to_string(),
             "interaction_edge_halo".to_string(),
+            "interaction_edge_path_mode".to_string(),
             "process_render_collapse".to_string(),
             "rank_dir".to_string(),
         ],

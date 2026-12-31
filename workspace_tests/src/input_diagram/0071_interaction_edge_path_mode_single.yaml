@@ -1,0 +1,72 @@
+---
+# Interaction Edge Path Mode: Single
+#
+# The edges of each interaction edge group that connect the same two nodes share
+# a path, and are shown one at a time.
+#
+# * `edge_ix_client_server`: request and response, with labels and descriptions.
+# * `edge_ix_server_database`: only the response has a description.
+# * `edge_ix_client_self`: request and response of a self loop.
+#
+# There are no processes in this diagram, so the interactions are made
+# visible and animated automatically.
+things:
+  t_client: {}
+  t_server: {}
+  t_database: {}
+
+thing_names:
+  t_client: Client
+  t_server: Server
+  t_database: Database
+
+thing_dependencies:
+  edge_dep_client_server:
+    kind: sequence
+    things:
+      - t_client
+      - t_server
+  edge_dep_server_database:
+    kind: sequence
+    things:
+      - t_server
+      - t_database
+
+thing_interactions:
+  edge_ix_client_server:
+    kind: symmetric
+    things:
+      - t_client
+      - t_server
+  edge_ix_server_database:
+    kind: symmetric
+    things:
+      - t_server
+      - t_database
+  edge_ix_client_self:
+    kind: symmetric
+    things:
+      - t_client
+
+edge_labels:
+  edge_ix_client_server__0:
+    from: request
+    to: request received
+  edge_ix_client_server__1:
+    from: response with a much longer label
+    to: ok
+  edge_ix_server_database__0:
+    from: query
+    to: db query
+  edge_ix_server_database__1:
+    from: rows
+    to: db rows
+
+edge_descs:
+  edge_ix_client_server__0: "GET /items"
+  edge_ix_client_server__1: "200 OK with the list of all of the items"
+  edge_ix_server_database__1: "result set"
+
+render_options:
+  rank_dir: left_to_right
+  interaction_edge_path_mode: single

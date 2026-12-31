@@ -130,7 +130,9 @@ impl UTurnDescSpaceReclaimer {
                     .edge_description_infos
                     .iter()
                     .find(|desc_info| desc_info.edge_id == *edge_id);
-                let container_id = taffy_tree.parent(nodes.description_taffy_node_id);
+                // Boxes of edges that share a path are children of a stack
+                // node, so the container isn't necessarily the box's parent.
+                let container_id = Some(nodes.container_taffy_node_id);
                 let layout = taffy_tree.layout(nodes.description_taffy_node_id).ok();
                 let (Some(desc_info), Some(container_id), Some(layout)) =
                     (desc_info, container_id, layout)

@@ -10,7 +10,9 @@ pub use crate::{
     id::{Id, IdInvalidFmt},
     map::{Keys, Map, MapOrderedRemove},
     rank_dir::RankDir,
-    render_options::{InteractionEdgeHalo, ProcessRenderCollapse, RenderOptions},
+    render_options::{
+        InteractionEdgeHalo, InteractionEdgePathMode, ProcessRenderCollapse, RenderOptions,
+    },
     set::{Set, SetOrderedRemove},
 };
 

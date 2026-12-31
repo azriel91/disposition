@@ -94,9 +94,7 @@ impl EdgeSpacerBuilder {
         let mut rank_spacer_counts: BTreeMap<NodeRank, Vec<usize>> = BTreeMap::new();
 
         edge_groups.iter().for_each(|(edge_group_id, edge_group)| {
-            edge_group
-                .iter()
-                .enumerate()
+            ctx.edges_routed(edge_group_id, edge_group)
                 .for_each(|(edge_index, edge)| {
                     let edge_id = EdgeIdGenerator::generate(edge_group_id, edge_index);
 
@@ -220,9 +218,7 @@ impl EdgeSpacerBuilder {
         let mut ordered_edges: Vec<(&EdgeGroupId<'static>, usize, &Edge<'_>)> = edge_groups
             .iter()
             .flat_map(|(edge_group_id, edge_group)| {
-                edge_group
-                    .iter()
-                    .enumerate()
+                ctx.edges_routed(edge_group_id, edge_group)
                     .map(move |(edge_index, edge)| (edge_group_id, edge_index, edge))
             })
             .collect();
@@ -422,9 +418,7 @@ impl EdgeSpacerBuilder {
         let mut ordered_edges: Vec<(&EdgeGroupId<'static>, usize, &Edge<'_>)> = edge_groups
             .iter()
             .flat_map(|(edge_group_id, edge_group)| {
-                edge_group
-                    .iter()
-                    .enumerate()
+                ctx.edges_routed(edge_group_id, edge_group)
                     .map(move |(edge_index, edge)| (edge_group_id, edge_index, edge))
             })
             .collect();
@@ -787,9 +781,7 @@ impl EdgeSpacerBuilder {
         let mut edge_spacer_taffy_nodes: Map<EdgeId<'static>, EdgeSpacerTaffyNodes> = Map::new();
 
         edge_groups.iter().for_each(|(edge_group_id, edge_group)| {
-            edge_group
-                .iter()
-                .enumerate()
+            ctx.edges_routed(edge_group_id, edge_group)
                 .for_each(|(edge_index, edge)| {
                     let edge_id = EdgeIdGenerator::generate(edge_group_id, edge_index);
                     Self::build_edge_desc_container_spacers_for_edge(

@@ -1,5 +1,5 @@
 use disposition_ir_model::{
-    edge::{EdgeFaceAssignments, EdgeGroups, EdgeId, EdgeLabels},
+    edge::{Edge, EdgeFaceAssignments, EdgeGroup, EdgeGroups, EdgeId, EdgeLabels, EdgePathShares},
     entity::EntityTypes,
     layout::NodeLayouts,
     node::{
@@ -14,6 +14,8 @@ use disposition_model_common::{
     Id, Map, RenderOptions,
 };
 use disposition_taffy_model::DiagramLod;
+
+use crate::EdgeIdGenerator;
 
 /// Immutable context shared across the taffy build functions.
 ///
@@ -62,6 +64,8 @@ pub(crate) struct TaffyBuildCtx<'ctx> {
     pub(crate) edge_face_assignments: &'ctx EdgeFaceAssignments<'static>,
     /// All edge groups in the diagram.
     pub(crate) edge_groups: &'ctx EdgeGroups<'static>,
+    /// Edges that are drawn along the path of another edge.
+    pub(crate) edge_path_shares: &'ctx EdgePathShares<'static>,
     /// Text labels for each edge endpoint.
     ///
     /// Used to build markdown content sub-trees for edge label slots during
@@ -102,6 +106,28 @@ pub(crate) struct TaffyBuildCtx<'ctx> {
 }
 
 impl<'ctx> TaffyBuildCtx<'ctx> {
+    /// Returns the edges of an edge group that are routed, with each edge's
+    /// index in the edge group.
+    ///
+    /// Edges that are drawn along another edge's path are left out.
+    pub(crate) fn edges_routed<'f>(
+        self,
+        edge_group_id: &'f EdgeGroupId<'static>,
+        edge_group: &'ctx EdgeGroup<'static>,
+    ) -> impl Iterator<Item = (usize, &'ctx Edge<'static>)> + 'f
+    where
+        'ctx: 'f,
+    {
+        let edge_path_shares = self.edge_path_shares;
+        edge_group
+            .iter()
+            .enumerate()
+            .filter(move |(edge_index, _edge)| {
+                let edge_id = EdgeIdGenerator::generate(edge_group_id, *edge_index);
+                !edge_path_shares.is_follower(&edge_id)
+            })
+    }
+
     /// Computes the markdown / text content for every diagram node.
     ///
     /// At [`DiagramLod::Simple`] the text is just the node name. At

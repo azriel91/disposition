@@ -47,6 +47,7 @@ mod edge_halo_id_generator;
 mod edge_halo_outline_id_generator;
 mod edge_id_generator;
 mod edge_label_bg_id_generator;
+mod edge_path_shares_calculator;
 mod edge_route_normalizer;
 mod input_diagram_merger;
 mod input_diagram_theme_sources;

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     edge::{
-        EdgeDescs, EdgeFaceAssignments, EdgeGroups, EdgeLabels, EdgeRouteReversals,
+        EdgeDescs, EdgeFaceAssignments, EdgeGroups, EdgeLabels, EdgePathShares, EdgeRouteReversals,
         InteractionEdgeHaloOptions,
     },
     entity::{EntityTailwindClasses, EntityTypes},
@@ -138,6 +138,10 @@ pub struct IrDiagram<'id> {
     /// path still runs from the real `from` node to the real `to` node.
     #[serde(default, skip_serializing_if = "EdgeRouteReversals::is_empty")]
     pub edge_route_reversals: EdgeRouteReversals<'id>,
+
+    /// Edges that are drawn along the path of another edge.
+    #[serde(default, skip_serializing_if = "EdgePathShares::is_empty")]
+    pub edge_path_shares: EdgePathShares<'id>,
 
     /// Descriptions to render next to things in the diagram.
     #[serde(default, skip_serializing_if = "ThingDescs::is_empty")]
@@ -303,6 +307,7 @@ impl<'id> IrDiagram<'id> {
             node_ordering: self.node_ordering.into_static(),
             edge_groups: self.edge_groups.into_static(),
             edge_route_reversals: self.edge_route_reversals.into_static(),
+            edge_path_shares: self.edge_path_shares.into_static(),
             thing_descs: self.thing_descs.into_static(),
             thing_layout_edges: self.thing_layout_edges.into_static(),
             edge_descs: self.edge_descs.into_static(),

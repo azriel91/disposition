@@ -27,6 +27,7 @@ use self::{
         edge_path_builder_pass_2_ortho::EdgePathBuilderPass2Ortho, EdgePathBuilderPass2,
     },
     edge_path_locus_calculator::EdgePathLocusCalculator,
+    edge_path_share_builder::EdgePathShareBuilder,
     node_id_to_svg_process_info::NodeIdToSvgProcessInfo,
     process_step_graph_edges_builder::ProcessStepGraphEdgesBuilder,
     process_step_heights::ProcessStepsHeight,
@@ -54,7 +55,9 @@ mod edge_model;
 mod edge_path_builder_pass_1;
 mod edge_path_builder_pass_2;
 mod edge_path_locus_calculator;
+mod edge_path_share_builder;
 mod edge_spacer_coordinates_calculator;
+mod edge_visibility_animation_builder;
 mod node_id_to_svg_process_info;
 mod ortho_protrusion_calculator;
 mod process_step_graph_edges_builder;

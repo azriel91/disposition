@@ -1,7 +1,7 @@
 use disposition_input_ir_model::EdgeAnimationActive;
 use disposition_input_model::DiagramFocus;
 use disposition_ir_model::{
-    edge::{Edge, EdgeFaceAssignments, EdgeGroup, EdgeId, EdgeRouteReversals},
+    edge::{Edge, EdgeFaceAssignments, EdgeGroup, EdgeId, EdgePathShares, EdgeRouteReversals},
     entity::EntityTypes,
     node::{NodeFace, NodeId, NodeNestingInfos, NodeRank, NodeRanksNested},
     IrDiagram,
@@ -38,10 +38,14 @@ use crate::{
             PathMidpoint,
         },
         edge_path_builder_pass_1::{EdgeFaceOffset, SpacerCoordinates},
+        edge_visibility_animation_builder::{
+            edge_visibility_animation_params::EdgeVisibilityAnimationParams,
+            EdgeVisibilityAnimationBuilder,
+        },
         ortho_protrusion_calculator::OrthoProtrusionCalculator,
         ArrowHeadBuilder, EdgeAnimationCalculator, EdgePathBuilderPass1, EdgePathBuilderPass2,
-        EdgePathBuilderPass2Ortho, EdgePathLocusCalculator, SpacerCoordinatesResolver,
-        StringCharReplacer, SvgNodeInfoByNodeId,
+        EdgePathBuilderPass2Ortho, EdgePathLocusCalculator, EdgePathShareBuilder,
+        SpacerCoordinatesResolver, StringCharReplacer, SvgNodeInfoByNodeId,
     },
     AbsoluteCoordinates, EdgeFaceAssigner, EdgeHaloIdGenerator, EdgeHaloOutlineIdGenerator,
     EdgeIdGenerator, TaffyNodeAbsoluteCoordinatesCalculator,
@@ -109,6 +113,7 @@ impl SvgEdgeInfosBuilder {
         let IrDiagram {
             edge_groups,
             edge_route_reversals,
+            edge_path_shares,
             entity_types,
             edge_face_assignments,
             process_step_entities,
@@ -175,6 +180,7 @@ impl SvgEdgeInfosBuilder {
                 edge_group,
                 entity_types,
                 edge_face_assignments,
+                edge_path_shares,
                 svg_node_info_map,
                 &ir_diagram.node_ranks_nested,
                 &ir_diagram.node_nesting_infos,
@@ -261,7 +267,7 @@ impl SvgEdgeInfosBuilder {
         // === Route orthogonal edges through the edge grids === //
         let EdgeGridRoutesByGroup {
             routes_by_group: edge_grid_routes,
-            desc_positions: edge_description_positions,
+            desc_positions: mut edge_description_positions,
         } = Self::edge_grid_routes_compute(
             ir_diagram,
             &all_pass1_groups,
@@ -272,6 +278,10 @@ impl SvgEdgeInfosBuilder {
             edge_description_taffy_nodes,
             edge_grid_router_taffy_nodes,
             edge_label_taffy_nodes,
+        );
+        EdgePathShareBuilder::description_positions_share(
+            edge_path_shares,
+            &mut edge_description_positions,
         );
         ortho_protrusions_all
             .iter_mut()
@@ -346,11 +356,27 @@ impl SvgEdgeInfosBuilder {
                 taffy_tree,
                 edge_spacer_taffy_nodes,
                 edge_description_taffy_nodes,
-                visible_segments_length,
                 ortho_protrusions,
                 &edge_grid_routes[group_index],
                 ir_diagram.interaction_edge_halo.stroke_width,
                 edge_route_reversals,
+            );
+            // Edges drawn along another edge's path weren't routed, but are
+            // animated and emitted like every other edge.
+            let mut edge_path_infos = match edge_groups.get(edge_group_id) {
+                Some(edge_group) => EdgePathShareBuilder::edge_path_infos_followers_insert(
+                    edge_group_id,
+                    edge_group,
+                    entity_types,
+                    edge_path_shares,
+                    edge_route_reversals,
+                    edge_path_infos,
+                ),
+                None => edge_path_infos,
+            };
+            Self::edge_path_infos_preceding_travel_set(
+                &mut edge_path_infos,
+                visible_segments_length,
             );
 
             // Total `travel` distance animated by the whole group: each edge
@@ -423,6 +449,19 @@ impl SvgEdgeInfosBuilder {
                     }
                 })
                 .collect();
+
+            let edge_visibility_animation_params = EdgeVisibilityAnimationParams {
+                tailwind_classes,
+                css,
+                edge_path_shares,
+                edge_path_infos: &edge_path_infos,
+                edge_halo_windows: &edge_halo_windows,
+                animation_duration_s: edge_group_animation_duration_total_s,
+                edge_animation_active,
+                focus_mode,
+                associated_process_steps,
+            };
+            EdgeVisibilityAnimationBuilder::build(edge_visibility_animation_params);
 
             edge_path_infos
                 .into_iter()
@@ -687,6 +726,7 @@ impl SvgEdgeInfosBuilder {
         edge_group: &'edge EdgeGroup<'id>,
         entity_types: &'edge EntityTypes<'id>,
         edge_face_assignments: &EdgeFaceAssignments<'id>,
+        edge_path_shares: &EdgePathShares<'id>,
         svg_node_info_map: &'edge SvgNodeInfoByNodeId<'_, 'id>,
         node_ranks_nested: &NodeRanksNested<'id>,
         node_nesting_infos: &NodeNestingInfos<'id>,
@@ -705,6 +745,11 @@ impl SvgEdgeInfosBuilder {
             };
 
             let edge_id = EdgeIdGenerator::generate(edge_group_id, edge_index);
+            // Followers are drawn along their leader's path, so they aren't
+            // routed.
+            if edge_path_shares.is_follower(&edge_id) {
+                continue;
+            }
             let edge_type = Self::edge_type_determine(&edge_id, entity_types);
             let is_interaction = entity_types
                 .get(AsRef::<Id<'_>>::as_ref(&edge_id))
@@ -2105,13 +2150,12 @@ impl SvgEdgeInfosBuilder {
         taffy_tree: &TaffyTree<TaffyNodeCtx>,
         edge_spacer_taffy_nodes: &EdgeIdToEdgeSpacerTaffyNodes<'id>,
         edge_description_taffy_nodes: &EdgeIdToEdgeDescriptionTaffyNodes<'id>,
-        visible_segments_length: f64,
         ortho_protrusions: &[OrthoProtrusionParams],
         edge_grid_routes: &[Option<EdgeGridRoute>],
         interaction_edge_halo_stroke_width: f32,
         edge_route_reversals: &EdgeRouteReversals<'id>,
     ) -> Vec<EdgePathInfo<'edge, 'id>> {
-        let mut edge_path_infos = pass1_infos
+        pass1_infos
             .iter()
             .enumerate()
             .map(|(pass1_info_index, pass1_info)| {
@@ -2222,8 +2266,15 @@ impl SvgEdgeInfosBuilder {
                     ortho_protrusion_params: ortho_protrusion.clone(),
                 }
             })
-            .collect::<Vec<EdgePathInfo>>();
+            .collect::<Vec<EdgePathInfo>>()
+    }
 
+    /// Sets each edge's `preceding_travel` from the edges before it in the edge
+    /// group.
+    fn edge_path_infos_preceding_travel_set(
+        edge_path_infos: &mut [EdgePathInfo<'_, '_>],
+        visible_segments_length: f64,
+    ) {
         // Fill `preceding_travel` as the running sum of each preceding edge's
         // `travel` distance. An edge's `travel` is the `stroke-dashoffset` span
         // it animates across: `visible_segments_length + trailing_gap`, where
@@ -2237,13 +2288,14 @@ impl SvgEdgeInfosBuilder {
             let trailing_gap = edge_path_info.path_length.max(visible_segments_length);
             preceding_travel += visible_segments_length + trailing_gap;
         });
-
-        edge_path_infos
     }
 
     /// Determines the `EdgeType` for an edge based on the entity types
     /// associated with its edge ID.
-    fn edge_type_determine(edge_id: &EdgeId<'_>, entity_types: &EntityTypes<'_>) -> EdgeType {
+    pub(super) fn edge_type_determine(
+        edge_id: &EdgeId<'_>,
+        entity_types: &EntityTypes<'_>,
+    ) -> EdgeType {
         entity_types
             .get(&**edge_id)
             .map(|entity_types_for_edge| {
@@ -2985,7 +3037,7 @@ impl SvgEdgeInfosBuilder {
     ///
     /// When true, the edge's animation should run unconditionally in the baked
     /// diagram (rather than being gated on `:focus-within`).
-    fn focus_baked_step_associated<'id>(
+    pub(super) fn focus_baked_step_associated<'id>(
         focus_mode: TailwindFocusMode<'_, 'id>,
         associated_process_steps: &[&NodeId<'id>],
     ) -> bool {

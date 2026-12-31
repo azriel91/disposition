@@ -1,4 +1,4 @@
-use std::{cmp::Ordering, collections::BTreeMap};
+use std::collections::BTreeMap;
 
 use disposition_ir_model::{
     edge::{Edge, EdgeId},
@@ -28,11 +28,13 @@ use super::{
     rank_sibling_inserter::RankSiblingInserter,
     taffy_build_ctx::TaffyBuildCtx,
     taffy_container_builder::flex_direction_invert,
+    taffy_stack_builder::TaffyStackBuilder,
 };
 
 use self::{
     edge_desc_build_params::EdgeDescBuildParams, edge_desc_position::EdgeDescPosition,
     edge_id_and_taffy_description_node::EdgeIdAndTaffyDescriptionNode,
+    follower_description_node::FollowerDescriptionNode,
     sibling_index_middle_and_edge_id::SiblingIndexMiddleAndEdgeId,
     u_turn_desc_position::UTurnDescPosition,
 };
@@ -40,6 +42,7 @@ use self::{
 mod edge_desc_build_params;
 mod edge_desc_position;
 mod edge_id_and_taffy_description_node;
+mod follower_description_node;
 mod sibling_index_middle_and_edge_id;
 mod u_turn_desc_position;
 
@@ -124,9 +127,7 @@ impl EdgeDescriptionBuilder {
         let ranks = rank_to_taffy_ids.keys().copied().collect::<Vec<_>>();
 
         edge_groups.iter().for_each(|(edge_group_id, edge_group)| {
-            edge_group
-                .iter()
-                .enumerate()
+            ctx.edges_routed(edge_group_id, edge_group)
                 .for_each(|(edge_index, edge)| {
                     let edge_id = EdgeIdGenerator::generate(edge_group_id, edge_index);
 
@@ -139,20 +140,9 @@ impl EdgeDescriptionBuilder {
                         ranks: &ranks,
                     };
 
-                    if let Some((
-                        position,
-                        sort_key,
-                        description_taffy_node_id,
-                        md_node_taffy_ids,
-                        sibling_index_from_cmp_to,
-                    )) = Self::edge_desc_build(ctx, taffy_tree, edge_desc_build_params)
+                    if let Some((position, sort_key, description_node)) =
+                        Self::edge_desc_build(ctx, taffy_tree, edge_desc_build_params)
                     {
-                        let description_node = EdgeIdAndTaffyDescriptionNode {
-                            edge_id,
-                            description_taffy_node_id,
-                            md_node_taffy_ids,
-                            sibling_index_from_cmp_to,
-                        };
                         match position {
                             EdgeDescPosition::BetweenRanks(rank) => {
                                 position_to_sorted_descriptions
@@ -321,8 +311,27 @@ impl EdgeDescriptionBuilder {
             description_taffy_node_id,
             md_node_taffy_ids,
             sibling_index_from_cmp_to,
+            follower_description_nodes,
         } in description_nodes
         {
+            follower_description_nodes.into_iter().for_each(
+                |FollowerDescriptionNode {
+                     edge_id,
+                     description_taffy_node_id,
+                     md_node_taffy_ids,
+                 }| {
+                    edge_description_taffy_nodes.insert(
+                        edge_id,
+                        EdgeDescriptionTaffyNodes {
+                            container_taffy_node_id,
+                            description_taffy_node_id,
+                            md_node_taffy_ids,
+                            sibling_index_from_cmp_to,
+                            placement,
+                        },
+                    );
+                },
+            );
             edge_description_taffy_nodes.insert(
                 edge_id,
                 EdgeDescriptionTaffyNodes {
@@ -442,30 +451,33 @@ impl EdgeDescriptionBuilder {
     ///
     /// Applies the following filters in order:
     ///
-    /// 1. The edge must have a description in `edge_descs`.
+    /// 1. The edge, or an edge drawn along its path, must have a description in
+    ///    `edge_descs`.
     /// 2. Both endpoints must have `NodeNestingInfo` entries.
     /// 3. Neither endpoint may be an ancestor of the other (divergent ancestors
     ///    must exist at `lca_depth`).
     /// 4. Both divergent ancestors must match `target_entity_type`.
     /// 5. The edge's LCA must match the `lca_node_id` filter.
     ///
-    /// On success returns `(position, sort_key, description_taffy_node_id,
-    /// md_node_taffy_ids, sibling_index_from_cmp_to)` where:
+    /// On success returns `(position, sort_key, description_node)` where:
     /// - `position` -- an [`EdgeDescPosition`]: `BetweenRanks(rank)` when the
     ///   divergent ancestors sit at different ranks, or `SameRank(..)` when
     ///   they share a rank (cycle edge).
     /// - `sort_key` -- [`SiblingIndexMiddleAndEdgeId`] for deterministic
     ///   ordering at the same position.
-    /// - `description_taffy_node_id` -- the newly created leaf node (simple
-    ///   path) or `md_content_node` container (markdown path).
-    /// - `md_node_taffy_ids` -- populated at `DiagramLod::Normal` with the
-    ///   markdown sub-tree IDs.
-    /// - `sibling_index_from_cmp_to` --
-    ///   `sibling_index_from.cmp(&sibling_index_to)`, carried through to
-    ///   [`disposition_taffy_model::EdgeDescriptionTaffyNodes`] for the routing
-    ///   waypoint calculation (see
-    ///   `EdgeSpacerCoordinatesCalculator::calculate_description_thread`/
-    ///   `calculate_description_thread_same_rank`).
+    /// - `description_node` -- an [`EdgeIdAndTaffyDescriptionNode`] containing:
+    ///
+    ///     * `description_taffy_node_id`: the newly created leaf node (simple
+    ///       path), `md_content_node` container (markdown path), or the stack
+    ///       of the description boxes of edges that share the edge's path.
+    ///     * `md_node_taffy_ids`: populated at `DiagramLod::Normal` with the
+    ///       markdown sub-tree IDs.
+    ///     * `sibling_index_from_cmp_to`:
+    ///       `sibling_index_from.cmp(&sibling_index_to)`, carried through to
+    ///       [`disposition_taffy_model::EdgeDescriptionTaffyNodes`] for the
+    ///       routing waypoint calculation (see
+    ///       `EdgeSpacerCoordinatesCalculator::calculate_description_thread`/
+    ///       `calculate_description_thread_same_rank`).
     ///
     /// The shared container node is created later in `build` once all leaves
     /// at the same position have been collected.
@@ -476,9 +488,7 @@ impl EdgeDescriptionBuilder {
     ) -> Option<(
         EdgeDescPosition,
         SiblingIndexMiddleAndEdgeId,
-        taffy::NodeId,
-        Option<disposition_taffy_model::MdNodeTaffyIds>,
-        Ordering,
+        EdgeIdAndTaffyDescriptionNode,
     )> {
         let EdgeDescBuildParams {
             edge_group_id,
@@ -492,12 +502,20 @@ impl EdgeDescriptionBuilder {
         let node_nesting_infos = ctx.node_nesting_infos;
         let node_ranks_nested = ctx.node_ranks_nested;
         let entity_types = ctx.entity_types;
-        let lod = &ctx.lod;
-        let char_width = ctx.char_width;
 
         // Step 2.2.1 -- Filter by edge_descs (instance ID takes precedence
         // over the edge's group ID).
-        let desc_text = edge_descs.get_for_edge(edge_id, edge_group_id)?;
+        let edge_id_and_descs = std::iter::once(edge_id)
+            .chain(ctx.edge_path_shares.followers_of(edge_id))
+            .filter_map(|edge_id_member| {
+                edge_descs
+                    .get_for_edge(edge_id_member, edge_group_id)
+                    .map(|desc_text| (edge_id_member, desc_text.as_str()))
+            })
+            .collect::<Vec<(&EdgeId<'static>, &str)>>();
+        if edge_id_and_descs.is_empty() {
+            return None;
+        }
 
         // Step 2.2.2 -- Resolve nesting infos.
         let info_from = node_nesting_infos.get(&edge.from)?;
@@ -715,7 +733,106 @@ impl EdgeDescriptionBuilder {
         };
 
         // Step 2.2.9 -- Create the description leaf or markdown sub-tree.
-        let (description_taffy_node_id, md_node_taffy_ids) = match lod {
+        let (description_taffy_node_id, md_node_taffy_ids, follower_description_nodes) =
+            match edge_id_and_descs.as_slice() {
+                [(edge_id_described, desc_text)] if *edge_id_described == edge_id => {
+                    let (description_taffy_node_id, md_node_taffy_ids) = Self::edge_desc_box_build(
+                        ctx,
+                        taffy_tree,
+                        edge_id,
+                        desc_text,
+                        description_margin,
+                    );
+                    (description_taffy_node_id, md_node_taffy_ids, Vec::new())
+                }
+                edge_id_and_descs => Self::edge_desc_box_stack_build(
+                    ctx,
+                    taffy_tree,
+                    edge_id,
+                    edge_id_and_descs,
+                    description_margin,
+                ),
+            };
+
+        let description_node = EdgeIdAndTaffyDescriptionNode {
+            edge_id: edge_id.clone(),
+            description_taffy_node_id,
+            md_node_taffy_ids,
+            sibling_index_from_cmp_to,
+            follower_description_nodes,
+        };
+
+        Some((position, sort_key, description_node))
+    }
+
+    /// Stacks the description boxes of edges that share a path, so that every
+    /// box has the same position and size.
+    ///
+    /// Returns the stack node, the markdown sub-tree IDs of the leader edge
+    /// when the leader edge has a description, and the followers' boxes.
+    ///
+    /// The margin is on the stack node instead of on each box, so that the
+    /// routing waypoints calculated from the stack node exclude the margin.
+    fn edge_desc_box_stack_build(
+        ctx: TaffyBuildCtx<'_>,
+        taffy_tree: &mut TaffyTree<TaffyNodeCtx>,
+        edge_id_leader: &EdgeId<'static>,
+        edge_id_and_descs: &[(&EdgeId<'static>, &str)],
+        description_margin: Rect<LengthPercentageAuto>,
+    ) -> (
+        taffy::NodeId,
+        Option<disposition_taffy_model::MdNodeTaffyIds>,
+        Vec<FollowerDescriptionNode>,
+    ) {
+        let mut md_node_taffy_ids_leader = None;
+        let mut follower_description_nodes = Vec::new();
+        let box_node_ids = edge_id_and_descs
+            .iter()
+            .map(|&(edge_id, desc_text)| {
+                let (description_taffy_node_id, md_node_taffy_ids) =
+                    Self::edge_desc_box_build(ctx, taffy_tree, edge_id, desc_text, Rect::zero());
+                if edge_id == edge_id_leader {
+                    md_node_taffy_ids_leader = md_node_taffy_ids;
+                } else {
+                    follower_description_nodes.push(FollowerDescriptionNode {
+                        edge_id: edge_id.clone(),
+                        description_taffy_node_id,
+                        md_node_taffy_ids,
+                    });
+                }
+                description_taffy_node_id
+            })
+            .collect::<Vec<taffy::NodeId>>();
+
+        let stack_style = Style {
+            align_self: Some(AlignSelf::STRETCH),
+            margin: description_margin,
+            ..Default::default()
+        };
+        let stack_node_id = TaffyStackBuilder::build(taffy_tree, stack_style, &box_node_ids);
+
+        (
+            stack_node_id,
+            md_node_taffy_ids_leader,
+            follower_description_nodes,
+        )
+    }
+
+    /// Builds the description leaf or markdown sub-tree for one edge.
+    ///
+    /// Returns the node of the description box, and the markdown sub-tree IDs
+    /// at `DiagramLod::Normal`.
+    fn edge_desc_box_build(
+        ctx: TaffyBuildCtx<'_>,
+        taffy_tree: &mut TaffyTree<TaffyNodeCtx>,
+        edge_id: &EdgeId<'static>,
+        desc_text: &str,
+        description_margin: Rect<LengthPercentageAuto>,
+    ) -> (
+        taffy::NodeId,
+        Option<disposition_taffy_model::MdNodeTaffyIds>,
+    ) {
+        match ctx.lod {
             DiagramLod::Simple => {
                 // Legacy path: single leaf with EdgeDescription context.
                 let description_style = Style {
@@ -738,7 +855,7 @@ impl EdgeDescriptionBuilder {
             DiagramLod::Normal => {
                 // Markdown path: parse markdown and build token sub-tree.
                 let blocks = MdBlocksParser::parse(desc_text);
-                let md_node_taffy_ids = MdNodeBuilder::build(taffy_tree, &blocks, char_width);
+                let md_node_taffy_ids = MdNodeBuilder::build(taffy_tree, &blocks, ctx.char_width);
                 let description_taffy_node_id = md_node_taffy_ids.content_node_id;
 
                 // Halo clearance: `MdNodeBuilder::build`'s `content_node_style`
@@ -764,15 +881,7 @@ impl EdgeDescriptionBuilder {
 
                 (description_taffy_node_id, Some(md_node_taffy_ids))
             }
-        };
-
-        Some((
-            position,
-            sort_key,
-            description_taffy_node_id,
-            md_node_taffy_ids,
-            sibling_index_from_cmp_to,
-        ))
+        }
     }
 
     /// Returns the gap beside `rank` where an orthogonal U shaped edge, or a
