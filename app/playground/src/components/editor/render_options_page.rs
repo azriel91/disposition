@@ -15,7 +15,10 @@ use dioxus::{
 };
 use disposition::{
     input_model::InputDiagram,
-    model_common::{edge::EdgeCurvature, InteractionEdgeHalo, ProcessRenderCollapse, RankDir},
+    model_common::{
+        edge::EdgeCurvature, InteractionEdgeHalo, InteractionEdgePathMode, ProcessRenderCollapse,
+        RankDir,
+    },
 };
 
 use crate::components::editor::common::{INPUT_CLASS, LABEL_CLASS, SECTION_HEADING};
@@ -42,6 +45,8 @@ const RADIO_LABEL_CLASS: &str = "\
 ///   lines, or direct (straight / curved) lines that bypass edge spacers.
 /// * `interaction_edge_halo`: whether a semi-transparent halo is rendered
 ///   behind interaction edges.
+/// * `interaction_edge_path_mode`: whether interaction edges between the same
+///   two nodes are drawn along separate paths, or along a single path.
 /// * `interaction_edge_animation_millis_per_px`: how fast interaction edges
 ///   animate, in milliseconds of CSS animation duration per pixel travelled.
 /// * `edge_grid_size`: minimum size in pixels of each row and column of the
@@ -59,6 +64,10 @@ pub fn RenderOptionsPage(input_diagram: Signal<InputDiagram<'static>>) -> Elemen
         .render_options
         .interaction_edge_curvature;
     let interaction_edge_halo = input_diagram.read().render_options.interaction_edge_halo;
+    let interaction_edge_path_mode = input_diagram
+        .read()
+        .render_options
+        .interaction_edge_path_mode;
     let interaction_edge_animation_millis_per_px = input_diagram
         .read()
         .render_options
@@ -495,6 +504,61 @@ pub fn RenderOptionsPage(input_diagram: Signal<InputDiagram<'static>>) -> Elemen
                         p {
                             class: "text-xs text-gray-500 pl-6",
                             "No halo is rendered behind interaction edges."
+                        }
+                    }
+                }
+            }
+
+            // === Interaction Edge Path Mode === //
+            fieldset {
+                class: "flex flex-col gap-1",
+
+                legend { class: LABEL_CLASS, "Interaction Edge Path Mode" }
+                div {
+                    class: RADIO_GROUP_CLASS,
+
+                    div {
+                        class: "flex flex-col gap-0.5",
+                        label {
+                            class: RADIO_LABEL_CLASS,
+                            input {
+                                r#type: "radio",
+                                name: "interaction_edge_path_mode",
+                                value: "split",
+                                checked: interaction_edge_path_mode == InteractionEdgePathMode::Split,
+                                onchange: move |_| {
+                                    input_diagram.write().render_options.interaction_edge_path_mode =
+                                        InteractionEdgePathMode::Split;
+                                },
+                            }
+                            "Split"
+                        }
+                        p {
+                            class: "text-xs text-gray-500 pl-6",
+                            "Each interaction edge is drawn along a separate path. This is the \
+                             default."
+                        }
+                    }
+                    div {
+                        class: "flex flex-col gap-0.5",
+                        label {
+                            class: RADIO_LABEL_CLASS,
+                            input {
+                                r#type: "radio",
+                                name: "interaction_edge_path_mode",
+                                value: "single",
+                                checked: interaction_edge_path_mode == InteractionEdgePathMode::Single,
+                                onchange: move |_| {
+                                    input_diagram.write().render_options.interaction_edge_path_mode =
+                                        InteractionEdgePathMode::Single;
+                                },
+                            }
+                            "Single"
+                        }
+                        p {
+                            class: "text-xs text-gray-500 pl-6",
+                            "Edges of one edge group between the same two nodes, such as a request \
+                             and its response, share a path and are shown one at a time."
                         }
                     }
                 }

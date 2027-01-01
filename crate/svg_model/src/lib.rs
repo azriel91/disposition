@@ -7,6 +7,7 @@ pub use crate::{
     edge_routing_diagnostic::EdgeRoutingDiagnostic,
     edge_routing_diagnostics::EdgeRoutingDiagnostics,
     ortho_protrusion_params::OrthoProtrusionParams,
+    svg_content_transform::SvgContentTransform,
     svg_edge_description_info::SvgEdgeDescriptionInfo,
     svg_edge_info::SvgEdgeInfo,
     svg_edge_label_info::{SvgEdgeLabelEndpointInfo, SvgEdgeLabelInfo},
@@ -25,6 +26,7 @@ mod edge_path_midpoint;
 mod edge_routing_diagnostic;
 mod edge_routing_diagnostics;
 mod ortho_protrusion_params;
+mod svg_content_transform;
 mod svg_edge_description_info;
 mod svg_edge_info;
 mod svg_edge_label_info;

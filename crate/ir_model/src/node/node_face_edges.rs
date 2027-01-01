@@ -2,7 +2,7 @@ use disposition_model_common::{edge::EdgeGroupId, Id, Map};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    edge::{EdgeFaceAssignments, EdgeGroups, EdgeId},
+    edge::{EdgeFaceAssignments, EdgeGroups, EdgeId, EdgePathShares},
     node::{NodeFace, NodeId, NodeNestingInfos},
 };
 
@@ -84,6 +84,7 @@ impl<'id> NodeFaceEdges<'id> {
     pub fn from_assignments(
         edge_face_assignments: &EdgeFaceAssignments<'id>,
         edge_groups: &EdgeGroups<'id>,
+        edge_path_shares: &EdgePathShares<'id>,
         node_nesting_infos: &NodeNestingInfos<'id>,
     ) -> Self {
         let mut inner: Map<NodeId<'id>, Map<NodeFace, Vec<EdgeId<'id>>>> = Map::new();
@@ -95,6 +96,12 @@ impl<'id> NodeFaceEdges<'id> {
         for (edge_group_id, edge_group) in edge_groups.iter() {
             for (edge_index, edge) in edge_group.iter().enumerate() {
                 let edge_id = Self::edge_id_generate(edge_group_id, edge_index);
+
+                // Followers are drawn along their leader's path, so they don't
+                // take a slot on a face.
+                if edge_path_shares.is_follower(&edge_id) {
+                    continue;
+                }
 
                 let Some(assignment) = edge_face_assignments.get(&edge_id) else {
                     continue;

@@ -20,6 +20,7 @@ use super::{
     md_node_builder::{MdNodeBuilder, MD_CONTENT_NODE_PADDING},
     taffy_build_ctx::TaffyBuildCtx,
     taffy_node_build_context::EdgeLabelLeafBuilt,
+    taffy_stack_builder::TaffyStackBuilder,
 };
 
 // === Constants === //
@@ -350,8 +351,11 @@ impl TaffyEnvelopeBuilder {
     /// Builds the edge label slot nodes for one face of an envelope node.
     ///
     /// For each edge ID in `edge_ids` a slot node is created and appended to
-    /// `label_leaves`. Returns the `taffy::NodeId`s of all created slots in
+    /// `label_leaves`. Returns the `taffy::NodeId`s of the face's children in
     /// order.
+    ///
+    /// Edges drawn along an edge's path have their slots stacked in the same
+    /// position as the edge's slot, so the child is the stack node.
     ///
     /// At [`DiagramLod::Normal`] with non-empty label text the slot wraps a
     /// markdown content sub-tree (built via [`MdNodeBuilder`]), styled like a
@@ -383,22 +387,38 @@ impl TaffyEnvelopeBuilder {
         edge_ids
             .iter()
             .map(|edge_id| {
-                let (taffy_node_id, md_node_taffy_ids) = Self::label_slot_build(
-                    taffy_tree,
-                    node_id,
-                    face,
-                    edge_id,
-                    label_leaf_style,
-                    ctx,
-                );
-                label_leaves.push(EdgeLabelLeafBuilt {
-                    edge_id: edge_id.clone(),
-                    node_id: node_id.clone(),
-                    face,
-                    taffy_node_id,
-                    md_node_taffy_ids,
-                });
-                taffy_node_id
+                let slot_node_ids = std::iter::once(edge_id)
+                    .chain(ctx.edge_path_shares.followers_of(edge_id))
+                    .map(|edge_id_slot| {
+                        let (taffy_node_id, md_node_taffy_ids) = Self::label_slot_build(
+                            taffy_tree,
+                            node_id,
+                            face,
+                            edge_id_slot,
+                            label_leaf_style,
+                            ctx,
+                        );
+                        label_leaves.push(EdgeLabelLeafBuilt {
+                            edge_id: edge_id_slot.clone(),
+                            node_id: node_id.clone(),
+                            face,
+                            taffy_node_id,
+                            md_node_taffy_ids,
+                        });
+                        taffy_node_id
+                    })
+                    .collect::<Vec<taffy::NodeId>>();
+
+                match slot_node_ids.as_slice() {
+                    [slot_node_id] => *slot_node_id,
+                    _ => {
+                        let stack_style = Style {
+                            flex_shrink: 0.0,
+                            ..Default::default()
+                        };
+                        TaffyStackBuilder::build(taffy_tree, stack_style, &slot_node_ids)
+                    }
+                }
             })
             .collect()
     }

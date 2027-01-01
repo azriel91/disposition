@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 
 use crate::completion::{
+    edge_group_template::EdgeGroupTemplate,
     id_category::IdCategory,
     key_category::KeyCategory,
     yaml_lines::{indent, is_blank_or_comment, is_list_item, line_map_key, split_flow_items},
@@ -97,8 +98,11 @@ impl DynamicCompletions {
 
         match key_category {
             KeyCategory::ThingId => owned(self.ids_for(IdCategory::Thing)),
-            KeyCategory::EdgeGroupDep => vec![self.edge_group_suggestion("edge_dep")],
-            KeyCategory::EdgeGroupInteraction => vec![self.edge_group_suggestion("edge_ix")],
+            KeyCategory::EdgeGroupDep | KeyCategory::EdgeGroupInteraction => self
+                .edge_group_template(key_category)
+                .map(|edge_group_template| edge_group_template.edge_group_id)
+                .into_iter()
+                .collect(),
             KeyCategory::TagName => vec![String::from("tag_example")],
             KeyCategory::TagId => owned(self.ids_for(IdCategory::Tag)),
             KeyCategory::EdgeId => self.edge_ids(),
@@ -129,20 +133,48 @@ impl DynamicCompletions {
         }
     }
 
-    /// Builds an edge group ID suggestion from the first two defined things.
+    /// Returns the edge group to suggest for a new key of `key_category`.
     ///
-    /// e.g. `edge_dep__t_a_t_b` when `t_a` and `t_b` are the first two
-    /// `thing_ids`, `edge_dep__t_a` when only one thing is defined, and the
-    /// bare `edge_dep_` fallback when there are no things to choose from.
-    fn edge_group_suggestion(&self, prefix: &str) -> String {
-        let mut thing_ids = self.thing_ids.iter();
-        match (thing_ids.next(), thing_ids.next()) {
-            (Some(thing_id_0), Some(thing_id_1)) => {
-                format!("{prefix}__{thing_id_0}_{thing_id_1}")
-            }
-            (Some(thing_id_0), None) => format!("{prefix}__{thing_id_0}"),
-            _ => format!("{prefix}_"),
-        }
+    /// The template connects the first two things in the document, sorted by
+    /// ID. Returns `None` when keys of `key_category` are not `EdgeGroupId`s.
+    ///
+    /// The `edge_group_id` values for a `thing_dependencies` key are:
+    ///
+    /// * two or more things: `edge_dep__t_a__t_b`
+    /// * one thing: `edge_dep__t_a`
+    /// * no things: `edge_dep_`
+    pub fn edge_group_template(&self, key_category: KeyCategory) -> Option<EdgeGroupTemplate> {
+        let prefix = match key_category {
+            KeyCategory::EdgeGroupDep => "edge_dep",
+            KeyCategory::EdgeGroupInteraction => "edge_ix",
+            KeyCategory::ThingId
+            | KeyCategory::TagName
+            | KeyCategory::TagId
+            | KeyCategory::EdgeId
+            | KeyCategory::Entity
+            | KeyCategory::StyleAlias
+            | KeyCategory::ThemeStyles
+            | KeyCategory::TagFocus
+            | KeyCategory::EntityType => return None,
+        };
+
+        let thing_ids = self
+            .thing_ids
+            .iter()
+            .take(2)
+            .cloned()
+            .collect::<Vec<String>>();
+        let edge_group_id = if thing_ids.is_empty() {
+            format!("{prefix}_")
+        } else {
+            let thing_ids_joined = thing_ids.join("__");
+            format!("{prefix}__{thing_ids_joined}")
+        };
+
+        Some(EdgeGroupTemplate {
+            edge_group_id,
+            thing_ids,
+        })
     }
 
     /// Returns `<edge_group_id>__0` for each edge group defined in the

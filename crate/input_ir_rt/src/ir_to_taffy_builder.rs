@@ -48,6 +48,7 @@ mod taffy_container_builder;
 mod taffy_diagram_node_builder;
 mod taffy_envelope_builder;
 mod taffy_node_build_context;
+mod taffy_stack_builder;
 mod text_measure;
 mod u_turn_desc_space_reclaimer;
 
@@ -128,6 +129,7 @@ impl IrToTaffyBuilder<'_> {
             node_ordering: _,
             edge_groups,
             edge_route_reversals: _,
+            edge_path_shares,
             thing_descs,
             thing_layout_edges: _,
             edge_descs,
@@ -192,6 +194,7 @@ impl IrToTaffyBuilder<'_> {
             node_face_edges,
             edge_face_assignments,
             edge_groups,
+            edge_path_shares,
             edge_labels,
             edge_id_to_endpoint_node_ids: &edge_id_to_endpoint_node_ids,
             edge_id_to_group_id: &edge_id_to_group_id,
@@ -621,6 +624,7 @@ impl IrToTaffyBuilder<'_> {
             entity_image_spans,
             edge_description_image_spans,
             edge_grid_router_taffy_nodes,
+            dimension: *dimension,
         };
 
         let is_space_reclaimed =

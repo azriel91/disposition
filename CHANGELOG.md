@@ -6,8 +6,13 @@
 * Update edge routing algorithm to avoid overlapping edge paths and edge description containers. ([#67][#67])
 * Fix self-loop edge descriptions not rendering. ([#67][#67])
 * Add protrusion offset between thing nodes and edge description nodes. ([#67][#67])
+* Language server: Suggest `edge_dep__<thing_id_0>__<thing_id_1>` / `edge_ix__<thing_id_0>__<thing_id_1>` edge group IDs, and insert `kind: sequence` and `things` with the suggestion. ([#68][#68])
+* Add `render_options.interaction_edge_path_mode`. With `single`, interaction edges of an edge group between the same two nodes share a path, and are shown one at a time. ([#68][#68])
+* Fix edge paths doubling back through their description when the declaration order of the two nodes disagrees with their rank order. ([#68][#68])
+* Fix edge paths being drawn beyond the SVG's viewport. The SVG grows to fit them, and content is scaled down when it exceeds a set `Dimension`. ([#68][#68])
 
 [#67]: https://github.com/azriel91/disposition/pull/67
+[#68]: https://github.com/azriel91/disposition/pull/68
 
 
 ## 0.4.0 (2026-09-04)

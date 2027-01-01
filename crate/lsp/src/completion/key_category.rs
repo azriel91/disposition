@@ -17,10 +17,10 @@ pub enum KeyCategory {
     /// `thing_layouts`. Offers the things defined in the document.
     ThingId,
     /// Keys are dependency `EdgeGroupId`s -- `thing_dependencies`. Offers an
-    /// `edge_dep__<thing_id_0>_<thing_id_1>` template.
+    /// `edge_dep__<thing_id_0>__<thing_id_1>` template.
     EdgeGroupDep,
     /// Keys are interaction `EdgeGroupId`s -- `thing_interactions`. Offers an
-    /// `edge_ix__<thing_id_0>_<thing_id_1>` template.
+    /// `edge_ix__<thing_id_0>__<thing_id_1>` template.
     EdgeGroupInteraction,
     /// Keys are new `TagId`s -- `tags`. Offers a `tag_example` placeholder.
     TagName,

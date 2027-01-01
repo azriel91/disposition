@@ -240,19 +240,18 @@ same way an ordinary spacer's corridor is threaded via
   the axis the two divergent ancestors are laid out on *within* their shared
   rank -- see [Same-Rank Contact](#same-rank-contact) below.
 
-Both share the same divergent-ancestor sibling-order input
-(`sibling_index_from_cmp_to`, stored on `EdgeDescriptionTaffyNodes` alongside
-the taffy node IDs, computed in `EdgeDescriptionBuilder::edge_desc_build` from
-the same `sibling_index_from`/`sibling_index_to` values used for
-`sibling_index_middle`), because both must account for an edge travelling
-*against* the diagram's canonical `RankDir` flow (e.g. a `symmetric`
-interaction group's reverse edge) -- naively assigning entry/exit purely from
-`RankDir` would force such an edge through its waypoints in the wrong order,
-backtracking through the box. This was a real, observed regression:
-`edge_ix_client_server__1` in `020_interaction_halo_with_labels.yaml`
-(`t_server -> t_client`, i.e. high-rank to low-rank under
-`rank_dir: left_to_right`) once rendered as `... 456 -> 245(entry) ->
-285(exit) -> 91 ...`, visibly looping back on itself.
+Both take an `Ordering` of the divergent ancestors, `from_cmp_to`, which is
+stored on `EdgeDescriptionTaffyNodes` alongside the taffy node IDs, and computed
+in `EdgeDescriptionBuilder::edge_desc_build`.
+
+The compared value depends on where the box is:
+
+* Cross-rank: ranks, because the path is built from one rank to the other.
+* Same-rank: sibling indices, the order that the two ancestors are laid out in.
+
+Waypoints in the wrong order make the path double back through the box, e.g.
+when a cross-rank edge is ordered by sibling index, and `to` is declared before
+`from` (`0072_edge_desc_rank_order_against_declaration_order.yaml`).
 
 
 ### Cross-Rank Contact
@@ -325,7 +324,7 @@ same-rank siblings are actually laid out on: `TopToBottom`/`BottomToTop`
 row (fixed `x = left_x`).
 
 Before this fix, the same-rank case used a single-point calculation (a fixed
-corner of the box, biased by `sibling_index_from_cmp_to` to avoid two edges
+corner of the box, biased by the sibling order to avoid two edges
 sharing a box backtracking through its center) instead of threading through
 -- visible in `019_interaction_halo.yaml`'s `edge_ix_client_server__0`
 (`t_client`/`t_server`, same rank since there are no `thing_dependencies`

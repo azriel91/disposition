@@ -4,6 +4,8 @@ use disposition_ir_model::edge::EdgeId;
 use disposition_taffy_model::MdNodeTaffyIds;
 use taffy::NodeId;
 
+use super::follower_description_node::FollowerDescriptionNode;
+
 /// An edge's description leaf or markdown sub-tree taffy nodes paired with
 /// its typed edge ID.
 ///
@@ -25,9 +27,10 @@ pub struct EdgeIdAndTaffyDescriptionNode {
     /// Populated at `DiagramLod::Normal` with the markdown sub-tree IDs.
     pub md_node_taffy_ids: Option<MdNodeTaffyIds>,
 
-    /// `sibling_index_from.cmp(&sibling_index_to)` at the edge's LCA depth,
-    /// carried through to
-    /// [`disposition_taffy_model::EdgeDescriptionTaffyNodes`]
-    /// for the routing waypoint calculation.
-    pub sibling_index_from_cmp_to: Ordering,
+    /// Order of the edge's `from` and `to` divergent ancestors, see
+    /// [`disposition_taffy_model::EdgeDescriptionTaffyNodes::from_cmp_to`].
+    pub from_cmp_to: Ordering,
+
+    /// Description boxes of the edges that are drawn along this edge's path.
+    pub follower_description_nodes: Vec<FollowerDescriptionNode>,
 }

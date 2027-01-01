@@ -19,6 +19,7 @@ pub mod completion_target;
 pub mod cursor_context;
 pub mod diagram_schema;
 pub mod dynamic_completions;
+pub mod edge_group_template;
 pub mod id_category;
 pub mod key_category;
 pub mod yaml_lines;

@@ -2,7 +2,10 @@ use disposition_ir_model::{entity::EntityTailwindClasses, node::NodeId};
 use disposition_model_common::{theme::Css, Map};
 use serde::{Deserialize, Serialize};
 
-use crate::{SvgEdgeDescriptionInfo, SvgEdgeInfo, SvgEdgeLabelInfo, SvgNodeInfo, SvgProcessInfo};
+use crate::{
+    SvgContentTransform, SvgEdgeDescriptionInfo, SvgEdgeInfo, SvgEdgeLabelInfo, SvgNodeInfo,
+    SvgProcessInfo,
+};
 
 /// All the necessary information to output SVG nodes and edges and styling.
 #[cfg_attr(
@@ -15,6 +18,12 @@ pub struct SvgElements<'id> {
     pub svg_width: f32,
     /// Height of the SVG canvas.
     pub svg_height: f32,
+    /// Translation and scale that place the content on the SVG canvas.
+    ///
+    /// The coordinates in the other fields exclude this transform, so consumers
+    /// that draw or hit test the content apply the transform to them.
+    #[serde(default)]
+    pub content_transform: SvgContentTransform,
     /// Information to render SVG elements for a node.
     ///
     /// This includes:
@@ -66,6 +75,7 @@ impl<'id> SvgElements<'id> {
     pub fn new(
         svg_width: f32,
         svg_height: f32,
+        content_transform: SvgContentTransform,
         svg_node_infos: Vec<SvgNodeInfo<'id>>,
         svg_edge_infos: Vec<SvgEdgeInfo<'id>>,
         edge_label_infos: Vec<SvgEdgeLabelInfo<'id>>,
@@ -77,6 +87,7 @@ impl<'id> SvgElements<'id> {
         Self {
             svg_width,
             svg_height,
+            content_transform,
             svg_node_infos,
             svg_edge_infos,
             edge_label_infos,

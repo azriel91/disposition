@@ -3,10 +3,13 @@ use serde::{Deserialize, Serialize};
 use crate::{edge::EdgeCurvature, RankDir};
 
 pub use self::{
-    interaction_edge_halo::InteractionEdgeHalo, process_render_collapse::ProcessRenderCollapse,
+    interaction_edge_halo::InteractionEdgeHalo,
+    interaction_edge_path_mode::InteractionEdgePathMode,
+    process_render_collapse::ProcessRenderCollapse,
 };
 
 mod interaction_edge_halo;
+mod interaction_edge_path_mode;
 mod process_render_collapse;
 
 /// Options that control how the diagram is rendered.
@@ -30,6 +33,10 @@ mod process_render_collapse;
 ///     EdgeCurvature::DirectCurved
 /// );
 /// assert_eq!(render_options.interaction_edge_halo, Default::default());
+/// assert_eq!(
+///     render_options.interaction_edge_path_mode,
+///     Default::default()
+/// );
 /// assert_eq!(render_options.interaction_edge_animation_millis_per_px, 3.0);
 /// assert_eq!(render_options.edge_grid_size, 5.0);
 /// ```
@@ -98,6 +105,17 @@ pub struct RenderOptions {
     #[serde(default, skip_serializing_if = "InteractionEdgeHalo::is_default")]
     pub interaction_edge_halo: InteractionEdgeHalo,
 
+    /// Controls whether interaction edges between the same two nodes are drawn
+    /// along separate paths.
+    ///
+    /// Defaults to `InteractionEdgePathMode::Split`.
+    ///
+    /// * `InteractionEdgePathMode::Split`: each edge has a separate path.
+    /// * `InteractionEdgePathMode::Single`: edges in the same edge group
+    ///   between the same two nodes share a path, and are shown one at a time.
+    #[serde(default, skip_serializing_if = "InteractionEdgePathMode::is_default")]
+    pub interaction_edge_path_mode: InteractionEdgePathMode,
+
     /// Milliseconds of CSS animation duration per pixel of interaction-edge
     /// travel distance, controlling how fast interaction edges animate.
     ///
@@ -144,6 +162,7 @@ impl RenderOptions {
             && self.dependency_edge_curvature.is_default()
             && interaction_edge_curvature_is_default(&self.interaction_edge_curvature)
             && self.interaction_edge_halo.is_default()
+            && self.interaction_edge_path_mode.is_default()
             && interaction_edge_animation_millis_per_px_is_default(
                 &self.interaction_edge_animation_millis_per_px,
             )
@@ -159,6 +178,7 @@ impl Default for RenderOptions {
             dependency_edge_curvature: EdgeCurvature::default(),
             interaction_edge_curvature: interaction_edge_curvature_default(),
             interaction_edge_halo: InteractionEdgeHalo::default(),
+            interaction_edge_path_mode: InteractionEdgePathMode::default(),
             interaction_edge_animation_millis_per_px:
                 interaction_edge_animation_millis_per_px_default(),
             edge_grid_size: edge_grid_size_default(),

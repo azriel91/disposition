@@ -178,7 +178,7 @@ impl SpacerCoordinatesResolver {
     /// `edge_id = "edge_dep_client_server__0"`, with that edge's
     /// `description_taffy_node_id` resolving to the post-layout rect `x=200,
     /// y=60, width=80, height=24` under `rank_dir: TopToBottom`,
-    /// `sibling_index_from_cmp_to: Ordering::Less`, `placement: BetweenRanks`
+    /// `from_cmp_to: Ordering::Less`, `placement: BetweenRanks`
     /// -- returns `Some(SpacerCoordinates { entry_x: 200.0, entry_y: 60.0,
     /// exit_x: 200.0, exit_y: 84.0 })`.
     pub fn description_contact_resolve<'id>(
@@ -195,7 +195,7 @@ impl SpacerCoordinatesResolver {
                     rank_dir,
                     taffy_tree,
                     edge_description_taffy_nodes.description_taffy_node_id,
-                    edge_description_taffy_nodes.sibling_index_from_cmp_to,
+                    edge_description_taffy_nodes.from_cmp_to,
                     interaction_edge_halo_stroke_width,
                 )
             }
@@ -204,7 +204,7 @@ impl SpacerCoordinatesResolver {
                     rank_dir,
                     taffy_tree,
                     edge_description_taffy_nodes.description_taffy_node_id,
-                    edge_description_taffy_nodes.sibling_index_from_cmp_to,
+                    edge_description_taffy_nodes.from_cmp_to,
                     interaction_edge_halo_stroke_width,
                 )
             }

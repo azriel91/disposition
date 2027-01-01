@@ -27,8 +27,8 @@ use disposition_model_common::{edge::EdgeGroupId, theme::Css, Id, Map, RankDir, 
 use disposition_taffy_model::{MD_BLOCKQUOTE_BORDER_COLOR, MD_CODE_BG_COLOR, MD_LINK_COLOR};
 
 use crate::{
-    edge_face_assigner::EdgeFaceAssigner, edge_route_normalizer::EdgeRouteNormalizer,
-    node_ranks_calculator::NodeRanksCalculator,
+    edge_face_assigner::EdgeFaceAssigner, edge_path_shares_calculator::EdgePathSharesCalculator,
+    edge_route_normalizer::EdgeRouteNormalizer, node_ranks_calculator::NodeRanksCalculator,
     process_step_graph_calculator::ProcessStepGraphCalculator,
 };
 
@@ -274,13 +274,23 @@ impl InputToIrDiagramMapper {
             render_options,
         );
 
+        // 16b. Determine which interaction edges are drawn along the path of
+        //      another edge.
+        let edge_path_shares =
+            EdgePathSharesCalculator::calculate(&edge_groups, &ir_entity_types, render_options);
+
         // 17. Compute EdgeFaceAssignments from rank/sibling data before layout
-        let edge_face_assignments = EdgeFaceAssigner::compute(
+        let mut edge_face_assignments = EdgeFaceAssigner::compute(
             &edge_groups,
             &ir_entity_types,
             &node_nesting_infos,
             &node_ranks_nested,
             render_options.rank_dir,
+        );
+        EdgePathSharesCalculator::face_assignments_share(
+            &mut edge_face_assignments,
+            &edge_groups,
+            &edge_path_shares,
         );
 
         // 18. Derive NodeFaceEdges from edge_face_assignments and edge_groups,
@@ -289,6 +299,7 @@ impl InputToIrDiagramMapper {
         let node_face_edges = NodeFaceEdges::from_assignments(
             &edge_face_assignments,
             &edge_groups,
+            &edge_path_shares,
             &node_nesting_infos,
         );
 
@@ -299,6 +310,7 @@ impl InputToIrDiagramMapper {
             node_ordering,
             edge_groups,
             edge_route_reversals,
+            edge_path_shares,
             thing_descs,
             thing_layout_edges: thing_layout_edges.clone(),
             edge_descs,

@@ -389,3 +389,17 @@ An edge that clears sibling nodes protrudes that far at both ends. Other edges a
     - Horizontal: symmetric conditions on `p_dx`, `bend_x`, `px`, and `qx`.
 
     For the **unusual case** where `p` and `q` are on the same side (e.g. `py >= qy` for a downward-departing `p`, which does not arise in normal `TopToBottom` routing), the bend is placed `ARC_RADIUS` beyond `p` in its departure direction so Leg 1 is still correct.
+
+## Fitting Edges in the SVG Canvas
+
+The SVG canvas is sized to fit the edges as well as the laid out nodes. Edges are routed after layout, so protrusions may have negative coordinates or exceed the size of the root `taffy` node.
+
+`SvgContentBoundsCalculator` returns the smallest rectangle that contains:
+
+* The root `taffy` node.
+* Each edge's focus outline and halo rails.
+* Each edge label and edge description.
+
+`SvgCanvas::fit` sizes the canvas to that rectangle, and returns an `SvgContentTransform` that moves the rectangle's top left corner to the origin. When the rectangle is larger than the diagram's `Dimension`, the content and canvas are scaled down by the same factor.
+
+`SvgElements` coordinates exclude the transform. `SvgElementsToSvgMapper` applies it to a `<g>` element around the content, e.g. `<g transform="translate(0 62) scale(1)">`.

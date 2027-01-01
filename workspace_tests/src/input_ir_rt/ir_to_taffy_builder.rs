@@ -84,6 +84,7 @@ fn assert_taffy_measurements(
         entity_image_spans: _,
         edge_description_image_spans: _,
         edge_grid_router_taffy_nodes: _,
+        dimension: _,
     } = taffy_node_mappings;
     let root_layout = node_inbuilt_to_taffy
         .get(&NodeInbuilt::Root)

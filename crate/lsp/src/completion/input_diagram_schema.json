@@ -538,6 +538,21 @@
         }
       ]
     },
+    "InteractionEdgePathMode": {
+      "description": "How the paths of interaction edges between the same two nodes are drawn.\n\nEdges are only drawn along a shared path when they are in the same edge\ngroup, such as the request and response of a `symmetric` edge group.\n\n# Examples\n\n```rust\nuse disposition_model_common::InteractionEdgePathMode;\n\nlet split = InteractionEdgePathMode::Split;\nlet single = InteractionEdgePathMode::Single;\nassert_eq!(InteractionEdgePathMode::default(), split);\nassert_ne!(split, single);\n```",
+      "oneOf": [
+        {
+          "description": "Each edge is drawn along a separate path.",
+          "type": "string",
+          "const": "split"
+        },
+        {
+          "description": "Edges between the same two nodes are drawn along one path, and\nanimations show one edge at a time.\n\nThe path, arrow head, halo, labels, and description of each edge are\nshown from the edge's turn until the next edge's turn.",
+          "type": "string",
+          "const": "single"
+        }
+      ]
+    },
     "LayoutEdge": {
       "description": "A single invisible edge between two things that affects their rank (and\nhence layout position), without ever being rendered as a path.\n\n# Example\n\n```yaml\nthing_layout_edges:\n  edge_layout_app__db:\n    from: app\n    to: db\n```",
       "type": "object",
@@ -663,7 +678,7 @@
       ]
     },
     "RenderOptions": {
-      "description": "Options that control how the diagram is rendered.\n\n# Examples\n\n```rust\nuse disposition_model_common::RenderOptions;\n\nuse disposition_model_common::edge::EdgeCurvature;\n\nlet render_options = RenderOptions::default();\nassert_eq!(render_options.rank_dir, Default::default());\nassert_eq!(render_options.process_render_collapse, Default::default());\nassert_eq!(\n    render_options.dependency_edge_curvature,\n    EdgeCurvature::Orthogonal\n);\nassert_eq!(\n    render_options.interaction_edge_curvature,\n    EdgeCurvature::DirectCurved\n);\nassert_eq!(render_options.interaction_edge_halo, Default::default());\nassert_eq!(render_options.interaction_edge_animation_millis_per_px, 3.0);\nassert_eq!(render_options.edge_grid_size, 5.0);\n```",
+      "description": "Options that control how the diagram is rendered.\n\n# Examples\n\n```rust\nuse disposition_model_common::RenderOptions;\n\nuse disposition_model_common::edge::EdgeCurvature;\n\nlet render_options = RenderOptions::default();\nassert_eq!(render_options.rank_dir, Default::default());\nassert_eq!(render_options.process_render_collapse, Default::default());\nassert_eq!(\n    render_options.dependency_edge_curvature,\n    EdgeCurvature::Orthogonal\n);\nassert_eq!(\n    render_options.interaction_edge_curvature,\n    EdgeCurvature::DirectCurved\n);\nassert_eq!(render_options.interaction_edge_halo, Default::default());\nassert_eq!(\n    render_options.interaction_edge_path_mode,\n    Default::default()\n);\nassert_eq!(render_options.interaction_edge_animation_millis_per_px, 3.0);\nassert_eq!(render_options.edge_grid_size, 5.0);\n```",
       "type": "object",
       "properties": {
         "dependency_edge_curvature": {
@@ -687,6 +702,10 @@
         "interaction_edge_halo": {
           "description": "Controls whether a semi-transparent halo is rendered behind\ninteraction edges.\n\nDefaults to `InteractionEdgeHalo::Enabled`.\n\n* `InteractionEdgeHalo::Enabled`: a halo is rendered behind each\n  interaction edge, sharing its path geometry.\n* `InteractionEdgeHalo::Disabled`: no halo is rendered.",
           "$ref": "#/$defs/InteractionEdgeHalo"
+        },
+        "interaction_edge_path_mode": {
+          "description": "Controls whether interaction edges between the same two nodes are drawn\nalong separate paths.\n\nDefaults to `InteractionEdgePathMode::Split`.\n\n* `InteractionEdgePathMode::Split`: each edge has a separate path.\n* `InteractionEdgePathMode::Single`: edges in the same edge group\n  between the same two nodes share a path, and are shown one at a time.",
+          "$ref": "#/$defs/InteractionEdgePathMode"
         },
         "process_render_collapse": {
           "description": "Controls whether processes are rendered collapsed or expanded.\n\n* `ProcessRenderCollapse::Collapse`: processes are rendered collapsed,\n  expanding only when focused.\n* `ProcessRenderCollapse::ExpandAlways`: processes are always rendered\n  fully expanded.\n* `ProcessRenderCollapse::ExpandWhenOne`: processes are rendered\n  expanded when there is only a single process in the diagram, and\n  collapsed otherwise.",

@@ -76,6 +76,7 @@ use crate::input_ir_rt::{
     INPUT_DIAGRAM_0068_EDGE_BETWEEN_RANKS_PAST_EDGE_DESCRIPTION,
     INPUT_DIAGRAM_0069_SELF_LOOP_STAYS_NEXT_TO_NODE,
     INPUT_DIAGRAM_0070_EDGES_TURN_AT_DIFFERENT_DEPTHS,
+    INPUT_DIAGRAM_0072_EDGE_DESC_RANK_ORDER_AGAINST_DECLARATION_ORDER,
 };
 
 /// Helper: build `SvgElements` from the example IR fixture.
@@ -6022,7 +6023,7 @@ fn test_between_ranks_edge_description_contact_threads_through_box() {
 
 /// Regression test for the equivalent bug in the **same-rank** (cycle edge)
 /// case: the description contact used a single fixed-corner point (biased by
-/// `sibling_index_from_cmp_to` to avoid two edges sharing a box backtracking
+/// the sibling order to avoid two edges sharing a box backtracking
 /// through its center) instead of threading through the box, even though a
 /// same-rank edge's divergent ancestors sit directly side by side -- the box
 /// is genuinely on their connecting line, just like the cross-rank case is on
@@ -7254,6 +7255,53 @@ fn test_space_left_by_a_moved_u_shaped_edge_description_is_reclaimed() {
                 gap > 0.0 && gap <= DESCRIPTION_GAP_MAX,
                 "{rank_dir}: the descriptions are {gap} px apart",
             );
+        }
+    }
+}
+
+#[test]
+fn test_described_edge_does_not_double_back_when_ranks_disagree_with_declaration_order() {
+    /// Pixels that a path may move against its direction, for rounding.
+    const BACKTRACK_PX_MAX: f64 = 0.5;
+
+    for rank_dir in [
+        "top_to_bottom",
+        "bottom_to_top",
+        "left_to_right",
+        "right_to_left",
+    ] {
+        let input_diagram = format!(
+            "{INPUT_DIAGRAM_0072_EDGE_DESC_RANK_ORDER_AGAINST_DECLARATION_ORDER}\n\
+             render_options:\n  rank_dir: {rank_dir}\n"
+        );
+        let is_vertical = matches!(rank_dir, "top_to_bottom" | "bottom_to_top");
+        for svg_elements in build_svg_elements_for_diagram(&input_diagram) {
+            for svg_edge_info in &svg_elements.svg_edge_infos {
+                // Coordinates along the axis that the ranks are laid out on, of
+                // the end point of each path command. Bezier control points can
+                // overshoot while the curve keeps moving in one direction.
+                let coordinates = svg_edge_info
+                    .path_d
+                    .split(|c: char| c.is_ascii_alphabetic())
+                    .filter_map(|command_args| command_args.split_whitespace().next_back())
+                    .filter_map(|point| point.split_once(','))
+                    .map(|(x, y)| {
+                        let coordinate = if is_vertical { y } else { x };
+                        coordinate.parse::<f64>().expect("Expected a number.")
+                    })
+                    .collect::<Vec<f64>>();
+                let steps = coordinates.windows(2).map(|pair| pair[1] - pair[0]);
+
+                let moves_forward = steps.clone().any(|step| step > BACKTRACK_PX_MAX);
+                let moves_backward = steps.clone().any(|step| step < -BACKTRACK_PX_MAX);
+
+                assert!(
+                    !(moves_forward && moves_backward),
+                    "{rank_dir}: {} doubles back: {}",
+                    svg_edge_info.edge_id.as_str(),
+                    svg_edge_info.path_d,
+                );
+            }
         }
     }
 }
