@@ -6757,6 +6757,7 @@ dependencies = [
  "disposition_input_rt",
  "disposition_lsp",
  "futures",
+ "kurbo",
  "pretty_assertions",
  "serde-saphyr",
  "serde_json",

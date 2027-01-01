@@ -11,7 +11,8 @@ use base64::{prelude::BASE64_STANDARD, Engine};
 use disposition_input_model::InputDiagram;
 use disposition_ir_model::entity::EntityTailwindClasses;
 use disposition_svg_model::{
-    SvgEdgeDescriptionInfo, SvgEdgeInfo, SvgEdgeLabelInfo, SvgElements, SvgNodeInfo,
+    SvgContentTransform, SvgEdgeDescriptionInfo, SvgEdgeInfo, SvgEdgeLabelInfo, SvgElements,
+    SvgNodeInfo,
 };
 use disposition_taffy_model::{
     MD_BLOCKQUOTE_BORDER_COLOR, MD_CODE_BG_COLOR, TEXT_FONT_SIZE, TEXT_LINE_HEIGHT,
@@ -209,6 +210,7 @@ impl SvgElementsToSvgMapper {
         let SvgElements {
             svg_width,
             svg_height,
+            content_transform,
             svg_node_infos,
             svg_edge_infos,
             edge_label_infos,
@@ -407,7 +409,25 @@ impl SvgElementsToSvgMapper {
         }
 
         // Add content
-        buffer.push_str(&content_buffer);
+        //
+        // The wrapper `<g>` keeps the content elements as siblings, which the
+        // `peer` classes need.
+        if content_transform.is_identity() {
+            buffer.push_str(&content_buffer);
+        } else {
+            let SvgContentTransform {
+                translate_x,
+                translate_y,
+                scale,
+            } = content_transform;
+            write!(
+                buffer,
+                "<g transform=\"translate({translate_x} {translate_y}) scale({scale})\">\
+                    {content_buffer}\
+                </g>"
+            )
+            .unwrap();
+        }
 
         // Close SVG element
         buffer.push_str("</svg>");

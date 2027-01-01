@@ -6,6 +6,7 @@ use disposition_ir_model::{
 };
 use disposition_svg_model::{EdgeRoutingDiagnostics, SvgElements};
 use disposition_taffy_model::TaffyNodeMappings;
+use kurbo::Rect;
 
 use crate::input_to_ir_diagram_mapper::tailwind_focus_mode::TailwindFocusMode;
 
@@ -34,7 +35,9 @@ use self::{
     process_step_heights_calculator::ProcessStepHeightsCalculator,
     spacer_coordinates_resolver::SpacerCoordinatesResolver,
     string_char_replacer::StringCharReplacer,
+    svg_canvas::SvgCanvas,
     svg_connector_translate_classes_builder::SvgConnectorTranslateClassesBuilder,
+    svg_content_bounds_calculator::SvgContentBoundsCalculator,
     svg_edge_descriptions_builder::SvgEdgeDescriptionsBuilder,
     svg_edge_infos_builder::SvgEdgeInfosBuilder,
     svg_edge_labels_builder::SvgEdgeLabelsBuilder,
@@ -65,7 +68,9 @@ mod process_step_heights;
 mod process_step_heights_calculator;
 mod spacer_coordinates_resolver;
 mod string_char_replacer;
+mod svg_canvas;
 mod svg_connector_translate_classes_builder;
+mod svg_content_bounds_calculator;
 mod svg_edge_descriptions_builder;
 mod svg_edge_infos_builder;
 mod svg_edge_labels_builder;
@@ -158,9 +163,10 @@ impl TaffyToSvgElementsMapper {
             entity_image_spans,
             edge_description_image_spans,
             edge_grid_router_taffy_nodes,
+            dimension,
         } = taffy_node_mappings;
 
-        // Get root layout for SVG dimensions
+        // Get root layout for the laid out area's size
         let root_taffy_node_id = node_inbuilt_to_taffy
             .get(&NodeInbuilt::Root)
             .copied()
@@ -168,8 +174,9 @@ impl TaffyToSvgElementsMapper {
         let root_layout = taffy_tree
             .layout(root_taffy_node_id)
             .expect("Expected root layout to exist.");
-        let svg_width = root_layout.size.width;
-        let svg_height = root_layout.size.height;
+        let layout_width = f64::from(root_layout.size.width);
+        let layout_height = f64::from(root_layout.size.height);
+        let layout_area = Rect::new(0.0, 0.0, layout_width, layout_height);
 
         // Default shape for nodes without explicit shape configuration
         let default_shape = NodeShape::Rect(NodeShapeRect::new());
@@ -355,9 +362,22 @@ impl TaffyToSvgElementsMapper {
             &edge_description_positions,
         );
 
+        let content_bounds = SvgContentBoundsCalculator::calculate(
+            layout_area,
+            &svg_edge_infos,
+            &edge_label_infos,
+            &edge_description_infos,
+        );
+        let SvgCanvas {
+            width: svg_width,
+            height: svg_height,
+            content_transform,
+        } = SvgCanvas::fit(content_bounds, *dimension);
+
         let svg_elements = SvgElements::new(
             svg_width,
             svg_height,
+            content_transform,
             svg_node_infos,
             svg_edge_infos,
             edge_label_infos,

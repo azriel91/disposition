@@ -624,6 +624,7 @@ impl IrToTaffyBuilder<'_> {
             entity_image_spans,
             edge_description_image_spans,
             edge_grid_router_taffy_nodes,
+            dimension: *dimension,
         };
 
         let is_space_reclaimed =

@@ -184,6 +184,7 @@ mod input_to_ir_diagram_mapper;
 mod interaction_edge_path_mode;
 mod ir_to_taffy_builder;
 mod node_ranks_calculator;
+mod svg_canvas_fit;
 mod svg_elements_to_svg_mapper;
 mod taffy_to_svg_elements_mapper;
 mod tailwind_consistency;
