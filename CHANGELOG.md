@@ -1,6 +1,6 @@
 # Changelog
 
-## unreleased
+## 0.5.0 (2027-01-02)
 
 * Update dependency versions. ([#67][#67])
 * Update edge routing algorithm to avoid overlapping edge paths and edge description containers. ([#67][#67])

@@ -1639,7 +1639,7 @@ dependencies = [
 
 [[package]]
 name = "disposition"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition_input_ir_model",
  "disposition_input_ir_rt",
@@ -1655,7 +1655,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "disposition",
@@ -1668,7 +1668,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_input_ir_model"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition_ir_model",
  "disposition_model_common",
@@ -1680,7 +1680,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_input_ir_rt"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "base64 0.23.1",
  "disposition_input_ir_model",
@@ -1708,7 +1708,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_input_model"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition_model_common",
  "schemars",
@@ -1717,7 +1717,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_input_rt"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition_input_model",
  "disposition_model_common",
@@ -1727,7 +1727,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_ir_model"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition_model_common",
  "enum-iterator",
@@ -1738,7 +1738,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_json_schema"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition",
  "serde_json",
@@ -1746,7 +1746,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_lsp"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-lsp",
  "disposition_input_model",
@@ -1759,7 +1759,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_lsp_worker"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition_lsp",
  "futures",
@@ -1771,7 +1771,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_model_common"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "id_newtype",
  "indexmap",
@@ -1782,7 +1782,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_output_model"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition_input_ir_model",
  "disposition_input_model",
@@ -1793,7 +1793,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_playground"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "dioxus",
  "dioxus_codemirror",
@@ -1815,7 +1815,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_svg_model"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition_ir_model",
  "disposition_model_common",
@@ -1825,7 +1825,7 @@ dependencies = [
 
 [[package]]
 name = "disposition_taffy_model"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition_input_model",
  "disposition_ir_model",
@@ -6750,7 +6750,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "workspace_tests"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "disposition",
  "disposition_input_ir_rt",
@@ -6856,7 +6856,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "xtask"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "wasm-bindgen-cli-support",
 ]
