@@ -157,3 +157,37 @@ fn test_rendered_svg_has_stroke_colour_rules_for_edge_body() {
         );
     });
 }
+
+/// The `viewBox` matches `width` and `height`, so that the SVG scales down when
+/// displayed in a narrower space.
+#[test]
+fn test_rendered_svg_root_has_view_box_matching_dimensions() {
+    let overlay_diagram =
+        serde_saphyr::from_str::<InputDiagram>(INPUT_DIAGRAM_0004_EDGES_SYMMETRIC_3_NODES).unwrap();
+    let merged = InputDiagramMerger::merge(InputDiagram::base(), &overlay_diagram);
+    let IrDiagramAndIssues { diagram, .. } = InputToIrDiagramMapper::map(&merged);
+    let ir_to_taffy_builder = IrToTaffyBuilder::builder()
+        .with_ir_diagram(&diagram)
+        .with_dimension_and_lods(vec![DimensionAndLod::default_2xl()])
+        .build();
+
+    let taffy_node_mappings_iter = ir_to_taffy_builder
+        .build()
+        .expect("Expected `taffy_node_mappings` to be built.");
+    taffy_node_mappings_iter.for_each(|taffy_node_mappings| {
+        let svg_elements = TaffyToSvgElementsMapper::map(
+            &diagram,
+            &taffy_node_mappings,
+            EdgeAnimationActive::Always,
+        );
+        let svg = SvgElementsToSvgMapper::map(&svg_elements);
+
+        let svg_width = svg_elements.svg_width;
+        let svg_height = svg_elements.svg_height;
+        let view_box = format!("viewBox=\"0 0 {svg_width} {svg_height}\"");
+        assert!(
+            svg.contains(&view_box),
+            "Expected the SVG root to have `{view_box}`"
+        );
+    });
+}
