@@ -1,5 +1,10 @@
 # Changelog
 
+## unreleased
+
+* Add a `viewBox` to the generated SVG, so that the SVG scales down when displayed in a narrower space.
+
+
 ## 0.5.0 (2027-01-02)
 
 * Update dependency versions. ([#67][#67])

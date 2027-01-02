@@ -381,12 +381,16 @@ impl SvgElementsToSvgMapper {
         buffer.reserve(128 + style_content.len() + content_buffer.len() + source_len);
 
         // Start SVG element
+        //
+        // The `viewBox` lets the content scale down when the SVG is displayed
+        // narrower than `width`, e.g. by an `<object>` with `max-width: 100%`.
         write!(
             buffer,
             "<svg \
                 xmlns=\"http://www.w3.org/2000/svg\" \
                 width=\"{svg_width}\" \
                 height=\"{svg_height}\" \
+                viewBox=\"0 0 {svg_width} {svg_height}\" \
                 class=\"group\"\
             >"
         )
